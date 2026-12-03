@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   BellRing,
   FileText,
+  Globe,
   GraduationCap,
   LayoutDashboard,
   SlidersHorizontal,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 
 import AiAssistantPage from "@/pages/AiAssistantPage";
+import CmsPage from "@/pages/AdminCmsPage";
 import DashboardPage from "@/pages/DashboardPage";
 import FollowupsPage from "@/pages/FollowupsPage";
 import KnowledgeBasePage from "@/pages/KnowledgeBasePage";
@@ -32,12 +34,13 @@ export interface AppRoute {
  * Catatan: ini hanya pembatas tampilan. Penegakan sebenarnya ada di backend (RBAC) dan RLS database.
  */
 export const APP_ROUTES: AppRoute[] = [
-  { path: "/", label: "Beranda", icon: LayoutDashboard, roles: ["admin", "owner"], component: DashboardPage },
-  { path: "/siswa", label: "Data siswa", icon: GraduationCap, roles: ["admin", "owner"], component: StudentsPage },
-  { path: "/tindak-lanjut", label: "Tindak lanjut", icon: BellRing, roles: ["admin", "owner"], component: FollowupsPage },
-  { path: "/asisten-ai", label: "Asisten AI", icon: Sparkles, roles: ["admin", "owner"], component: AiAssistantPage },
-  { path: "/dokumen", label: "Dokumen aturan", icon: FileText, roles: ["admin"], component: KnowledgeBasePage },
-  { path: "/aturan", label: "Aturan tindak lanjut", icon: SlidersHorizontal, roles: ["admin"], component: RulesPage },
+  { path: "/portal", label: "Beranda", icon: LayoutDashboard, roles: ["admin", "owner"], component: DashboardPage },
+  { path: "/portal/siswa", label: "Data siswa", icon: GraduationCap, roles: ["admin", "owner"], component: StudentsPage },
+  { path: "/portal/tindak-lanjut", label: "Tindak lanjut", icon: BellRing, roles: ["admin", "owner"], component: FollowupsPage },
+  { path: "/portal/asisten-ai", label: "Asisten AI", icon: Sparkles, roles: ["admin", "owner"], component: AiAssistantPage },
+  { path: "/portal/cms", label: "Kelola website", icon: Globe, roles: ["admin"], component: CmsPage },
+  { path: "/portal/dokumen", label: "Dokumen aturan", icon: FileText, roles: ["admin"], component: KnowledgeBasePage },
+  { path: "/portal/aturan", label: "Aturan tindak lanjut", icon: SlidersHorizontal, roles: ["admin"], component: RulesPage },
 ];
 
 export function routesForRole(role: Role): AppRoute[] {

@@ -1,0 +1,576 @@
+import {
+  ArrowRight,
+  AtSign,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Globe2,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Quote,
+  Star,
+  Users,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+
+import { BrandLogo } from "@/components/BrandLogo";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/AuthContext";
+import { useCms } from "@/context/CmsContext";
+import { safeImageUrl, toInstagramLink, toWaLink } from "@/lib/cms/links";
+import { cn } from "@/lib/utils";
+import type {
+  BenefitIconKey,
+  BenefitItem,
+  HeroStatItem,
+  TestimonialItem,
+} from "@/types/cms";
+
+const WA_TARGET = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+const BENEFIT_ICONS: Record<BenefitIconKey, typeof Users> = {
+  users: Users,
+  clock: Clock,
+  book: BookOpen,
+};
+
+const DEFAULT_HERO_STATS: HeroStatItem[] = [];
+const DEFAULT_BENEFITS: BenefitItem[] = [];
+const DEFAULT_TESTIMONIALS: TestimonialItem[] = [];
+
+export default function LandingPage() {
+  const { content } = useCms();
+  const { session } = useAuth();
+  const { hero, programs, tutors, contact } = content;
+
+  const waLink = toWaLink(contact.whatsapp ?? "");
+  const igLink = toInstagramLink(contact.instagram ?? "");
+  const heroImage = safeImageUrl(hero.imageUrl);
+
+  const heroStats =
+    hero.stats && hero.stats.length > 0 ? hero.stats : DEFAULT_HERO_STATS;
+
+  const floatingBadge = hero.floatingBadge ?? {
+    title: "",
+    subtitle: "",
+  };
+
+  const benefits =
+    content.benefits && content.benefits.length > 0
+      ? content.benefits
+      : DEFAULT_BENEFITS;
+
+  const opportunity = content.opportunity ?? {
+    badge: "",
+    title: "",
+    description: "",
+    ctaLabel: "",
+  };
+
+  const testimonials =
+    content.testimonials && content.testimonials.length > 0
+      ? content.testimonials
+      : DEFAULT_TESTIMONIALS;
+
+  return (
+    <div className="min-h-svh bg-background text-foreground">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+          <a href="#beranda" aria-label="Beranda">
+            <BrandLogo className="h-9" />
+          </a>
+          <nav
+            aria-label="Menu halaman"
+            className="hidden items-center gap-7 text-sm font-bold text-primary md:flex"
+          >
+            <a href="#keunggulan" className="underline-offset-4 hover:underline">
+              Keunggulan
+            </a>
+            <a href="#program" className="underline-offset-4 hover:underline">
+              Program
+            </a>
+            <a href="#tutor" className="underline-offset-4 hover:underline">
+              Laoshi
+            </a>
+            <a href="#testimoni" className="underline-offset-4 hover:underline">
+              Testimoni
+            </a>
+            <a href="#kontak" className="underline-offset-4 hover:underline">
+              Kontak
+            </a>
+          </nav>
+          <Button asChild className="rounded-full">
+            <Link to="/portal">{session ? "Buka Portal" : "Masuk Portal"}</Link>
+          </Button>
+        </div>
+      </header>
+
+      <main>
+        {/* Hero */}
+        <section id="beranda" className="scroll-mt-20 overflow-hidden">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-14 md:py-20 lg:grid-cols-12">
+            <div className="flex flex-col items-start gap-6 lg:col-span-7">
+              <h1 className="font-heading text-4xl font-semibold uppercase leading-[1.08] tracking-tight text-primary sm:text-5xl md:text-6xl">
+                {hero.title}
+              </h1>
+
+              {hero.subtitle && (
+                <p className="max-w-prose text-base leading-relaxed text-primary/80 md:text-lg">
+                  {hero.subtitle}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                {waLink && (
+                  <Button
+                    asChild
+                    size="lg"
+                    className="rounded-full bg-brand-peach px-7 font-bold text-primary shadow-sm hover:bg-brand-peach/90"
+                  >
+                    <a href={waLink} {...WA_TARGET}>
+                      {hero.ctaLabel || "Konsultasi via WhatsApp"}
+                      <ArrowRight className="ml-1 size-4" />
+                    </a>
+                  </Button>
+                )}
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="rounded-full border-primary/30 px-7 font-bold text-primary"
+                >
+                  <a href="#program">Lihat Program Kami</a>
+                </Button>
+              </div>
+
+              {hero.highlights.length > 0 && (
+                <ul className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm font-medium text-muted-foreground">
+                  {hero.highlights.map((h, i) => (
+                    <li key={`${h}-${i}`} className="flex items-center gap-2">
+                      <CheckCircle2
+                        className="size-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      {h}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Hero Stats */}
+              {heroStats.length > 0 && (
+                <div className="mt-2 grid w-full grid-cols-3 gap-4 border-t pt-6">
+                  {heroStats.map((stat) => (
+                    <div key={stat.id}>
+                      <p className="font-heading text-2xl font-bold text-primary md:text-3xl">
+                        {stat.value}
+                      </p>
+                      <p className="text-xs text-muted-foreground md:text-sm">
+                        {stat.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Hero Visual */}
+            <div className="relative lg:col-span-5">
+              {heroImage ? (
+                <img
+                  src={heroImage}
+                  alt={hero.title || "Haoxing Mandarin Center"}
+                  className="aspect-4/5 w-full rounded-[2.5rem] object-cover shadow-lg"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="relative flex aspect-4/5 w-full flex-col items-center justify-center overflow-hidden rounded-[2.5rem] bg-primary p-8 shadow-lg"
+                >
+                  <span className="select-none font-heading text-[13rem] font-medium leading-none text-brand-peach/25">
+                    好
+                  </span>
+                </div>
+              )}
+
+              {/* Floating Badge */}
+              {(floatingBadge.title || floatingBadge.subtitle) && (
+                <div className="absolute -bottom-5 left-4 right-4 rounded-2xl border bg-card/95 p-4 shadow-md backdrop-blur sm:left-6 sm:right-auto sm:max-w-xs">
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-peach text-primary">
+                      <Award className="size-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-primary">
+                        {floatingBadge.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {floatingBadge.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Keunggulan */}
+        <section id="keunggulan" className="scroll-mt-20 border-t bg-brand-beige/35">
+          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+            <div className="mx-auto max-w-2xl text-center">
+              <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
+                Keunggulan Metode Kami
+              </span>
+              <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
+                Mengapa Belajar di Haoxing?
+              </h2>
+              <p className="mt-3 text-sm text-muted-foreground md:text-base" />
+            </div>
+
+            {benefits.length > 0 && (
+              <div className="mt-12 grid gap-6 md:grid-cols-3">
+                {benefits.map((item) => {
+                  const Icon = BENEFIT_ICONS[item.icon] ?? BookOpen;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-4 rounded-3xl border bg-card p-7 shadow-sm transition-shadow hover:shadow-md"
+                    >
+                      <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+                        <Icon className="size-6" aria-hidden="true" />
+                      </div>
+                      <h3 className="font-heading text-xl font-semibold text-primary">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm leading-relaxed text-muted-foreground">
+                        {item.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Program Kelas */}
+        {programs.length > 0 && (
+          <section id="program" className="scroll-mt-20 border-t">
+            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
+                    Pilihan Kelas
+                  </span>
+                  <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
+                    Program Kelas Haoxing
+                  </h2>
+                </div>
+                <p className="max-w-md text-sm text-muted-foreground" />
+              </div>
+
+              <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {programs.map((p) => {
+                  const programImage = safeImageUrl(p.imageUrl);
+                  const link = toWaLink(
+                    contact.whatsapp ?? "",
+                    p.name ? `Halo, saya ingin bertanya tentang program ${p.name}.` : "",
+                  );
+                  return (
+                    <article
+                      key={p.id}
+                      className="flex flex-col gap-4 rounded-3xl border bg-card p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
+                    >
+                      {programImage && (
+                        <img
+                          src={programImage}
+                          alt={p.name}
+                          className="h-44 w-full rounded-2xl object-cover"
+                        />
+                      )}
+
+                      {p.tag && (
+                        <span className="w-fit rounded-full bg-brand-beige px-3.5 py-1 text-xs font-bold text-primary">
+                          {p.tag}
+                        </span>
+                      )}
+
+                      <h3 className="font-heading text-xl font-semibold text-primary">
+                        {p.name}
+                      </h3>
+                      {p.description && (
+                        <p className="text-sm leading-relaxed text-muted-foreground">
+                          {p.description}
+                        </p>
+                      )}
+
+                      {p.features.length > 0 && (
+                        <ul className="flex flex-col gap-2.5 border-t pt-4 text-sm">
+                          {p.features.map((f, i) => (
+                            <li key={`${f}-${i}`} className="flex items-start gap-2.5">
+                              <CheckCircle2
+                                className="mt-0.5 size-4 shrink-0 text-primary"
+                                aria-hidden="true"
+                              />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="mt-auto flex flex-col gap-3 pt-4">
+                        {p.priceLabel && (
+                          <div className="rounded-2xl bg-primary px-5 py-4 text-primary-foreground">
+                            <p className="font-heading text-xl font-semibold">
+                              {p.priceLabel}
+                            </p>
+                            {p.priceNote && (
+                              <p className="mt-0.5 text-xs text-brand-beige">
+                                {p.priceNote}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        {link && (
+                          <Button
+                            asChild
+                            variant="outline"
+                            className="w-full rounded-full border-primary/30 font-bold text-primary hover:bg-primary hover:text-primary-foreground"
+                          >
+                            <a href={link} {...WA_TARGET}>
+                              Cek Jadwal & Daftar <ArrowRight className="ml-1 size-4" />
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Peluang Belajar Bahasa Mandarin */}
+        {(opportunity.badge || opportunity.title || opportunity.description || opportunity.ctaLabel) && (
+          <section className="border-t bg-brand-peach/25">
+            <div className="mx-auto grid max-w-6xl items-center gap-8 px-6 py-14 md:grid-cols-12 md:py-16">
+              <div className="flex flex-col gap-3 md:col-span-8">
+                {opportunity.badge && (
+                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-primary/10 px-3.5 py-1 text-xs font-bold text-primary">
+                    <Globe2 className="size-3.5" aria-hidden="true" />
+                    {opportunity.badge}
+                  </div>
+                )}
+                {opportunity.title && (
+                  <h2 className="font-heading text-2xl font-semibold uppercase tracking-tight text-primary md:text-3xl">
+                    {opportunity.title}
+                  </h2>
+                )}
+                {opportunity.description && (
+                  <p className="max-w-prose text-sm leading-relaxed text-primary/85 md:text-base">
+                    {opportunity.description}
+                  </p>
+                )}
+              </div>
+              <div className="flex md:col-span-4 md:justify-end">
+                {waLink && opportunity.ctaLabel && (
+                  <Button asChild size="lg" className="rounded-full px-7 font-bold">
+                    <a href={waLink} {...WA_TARGET}>
+                      {opportunity.ctaLabel} <ArrowRight className="ml-1 size-4" />
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Profil Tutor / Laoshi */}
+        {tutors.length > 0 && (
+          <section id="tutor" className="scroll-mt-20 bg-primary text-primary-foreground">
+            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+              <div className="max-w-2xl">
+                <span className="text-xs font-bold uppercase tracking-widest text-brand-peach">
+                  Tim Pengajar
+                </span>
+                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight md:text-4xl">
+                  Laoshi Profesional & Berpengalaman
+                </h2>
+                <p className="mt-2 text-sm text-brand-beige md:text-base" />
+              </div>
+
+              <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {tutors.map((t) => {
+                  const tutorPhoto = safeImageUrl(t.photoUrl);
+                  return (
+                    <article
+                      key={t.id}
+                      className="flex flex-col gap-4 rounded-3xl border border-primary-foreground/15 bg-primary-foreground/5 p-6"
+                    >
+                      {tutorPhoto && (
+                        <img
+                          src={tutorPhoto}
+                          alt={t.name}
+                          className="h-44 w-full rounded-2xl object-cover"
+                        />
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-heading text-xl font-semibold">{t.name}</h3>
+                        <span className="rounded-full bg-brand-beige px-3 py-1 text-xs font-bold text-primary">
+                          {t.mode === "online" ? "Kelas Online" : "Kelas Offline"}
+                        </span>
+                      </div>
+                      {t.credentials.length > 0 && (
+                        <ul className="flex flex-col gap-2.5 text-sm text-primary-foreground/90">
+                          {t.credentials.map((c, i) => (
+                            <li key={`${c}-${i}`} className="flex items-start gap-2.5">
+                              <Star
+                                className="mt-1 size-3.5 shrink-0 fill-brand-peach text-brand-peach"
+                                aria-hidden="true"
+                              />
+                              <span>{c}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Testimoni Siswa */}
+        {testimonials.length > 0 && (
+          <section id="testimoni" className="scroll-mt-20 border-t">
+            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+              <div className="mx-auto max-w-2xl text-center">
+                <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
+                  Cerita Siswa
+                </span>
+                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
+                  Apa Kata Mereka?
+                </h2>
+              </div>
+
+              <div className="mt-10 grid gap-6 md:grid-cols-3">
+                {testimonials.map((item) => {
+                  const avatar = safeImageUrl(item.avatarUrl);
+                  return (
+                    <article
+                      key={item.id}
+                      className="flex flex-col justify-between gap-5 rounded-3xl border bg-card p-6 shadow-sm"
+                    >
+                      <div className="flex flex-col gap-3">
+                        <Quote className="size-7 text-brand-peach" aria-hidden="true" />
+                        <p className="text-sm leading-relaxed text-primary/85">
+                          {item.quote}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 border-t pt-4">
+                        {avatar && (
+                          <img
+                            src={avatar}
+                            alt={item.name}
+                            className="size-11 shrink-0 rounded-full object-cover"
+                          />
+                        )}
+                        <div>
+                          <p className="font-heading text-base font-semibold text-primary">
+                            {item.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{item.role}</p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Kontak */}
+        <section id="kontak" className="scroll-mt-20 border-t">
+          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+            <div className="grid gap-8 rounded-3xl bg-brand-beige p-8 text-primary md:grid-cols-2 md:p-12">
+              <div className="flex flex-col gap-4">
+                <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
+                  Konsultasi Gratis
+                </span>
+                <h2 className="font-heading text-3xl font-semibold uppercase tracking-tight md:text-4xl">
+                  Hubungi Haoxing
+                </h2>
+                <p className="max-w-prose text-sm leading-relaxed md:text-base" />
+                {waLink && (
+                  <Button asChild size="lg" className="mt-2 w-fit rounded-full px-7 font-bold">
+                    <a href={waLink} {...WA_TARGET}>
+                      Chat Admin via WhatsApp <ArrowRight className="ml-1 size-4" />
+                    </a>
+                  </Button>
+                )}
+              </div>
+
+              <ul className="flex flex-col justify-center gap-4 rounded-2xl bg-background/70 p-6 text-sm md:text-base">
+                {contact.address && (
+                  <li className="flex items-start gap-3">
+                    <MapPin className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>{contact.address}</span>
+                  </li>
+                )}
+                {contact.whatsapp && (
+                  <li className="flex items-center gap-3">
+                    <Phone className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>{contact.whatsapp}</span>
+                  </li>
+                )}
+                {contact.instagram && (
+                  <li className="flex items-center gap-3">
+                    <AtSign className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                    {igLink ? (
+                      <a href={igLink} {...WA_TARGET} className="underline-offset-4 hover:underline">
+                        {contact.instagram.replace(/^@/, "")}
+                      </a>
+                    ) : (
+                      contact.instagram.replace(/^@/, "")
+                    )}
+                  </li>
+                )}
+              </ul>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t bg-background">
+        <div
+          className={cn(
+            "mx-auto flex max-w-6xl items-center justify-center px-6 py-8 text-center text-sm text-muted-foreground",
+          )}
+        >
+          <p>&copy; {new Date().getFullYear()} Haoxing Mandarin Center. Hak cipta dilindungi.</p>
+        </div>
+      </footer>
+
+      {/* Floating WhatsApp CTA */}
+      {waLink && (
+        <a
+          href={waLink}
+          {...WA_TARGET}
+          aria-label="Chat Admin via WhatsApp"
+          className="fixed bottom-6 right-6 z-50 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3.5 text-sm font-bold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+        >
+          <MessageCircle className="size-5 text-brand-peach" aria-hidden="true" />
+          <span className="hidden sm:inline">Chat Admin</span>
+        </a>
+      )}
+    </div>
+  );
+}

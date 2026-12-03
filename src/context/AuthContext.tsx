@@ -10,7 +10,7 @@ import {
 
 import { authService } from "@/services/auth/authService";
 import { SESSION_KEY } from "@/services/auth/sessionStore";
-import type { Role, Session } from "@/types/auth";
+import { AuthError, type Role, type Session } from "@/types/auth";
 
 type AuthNotice = "session_expired" | null;
 
@@ -22,6 +22,11 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   clearNotice: () => void;
 }
+
+/** Perbarui token 1 menit sebelum kedaluwarsa. */
+const REFRESH_LEAD_MS = 60_000;
+/** Jeda sebelum mencoba lagi bila gangguan sementara (jaringan atau server). */
+const RETRY_MS = 30_000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -40,21 +45,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
-  // Sesi kedaluwarsa otomatis (FR-01).
+  // Menjaga sesi (FR-01): memperbarui token sebelum habis, atau keluar otomatis bila gagal.
   useEffect(() => {
     if (!session) return;
-    const remaining = session.expiresAt - Date.now();
-    const timer = setTimeout(
-      () => {
-        void authService.logout();
-        setSession(null);
-        setNotice("session_expired");
-      },
-      Math.max(remaining, 0),
-    );
-    return () => clearTimeout(timer);
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const canRefresh = !!session.refreshToken && !!authService.refresh;
+
+    const expire = () => {
+      void authService.logout();
+      setSession(null);
+      setNotice("session_expired");
+    };
+
+    const attempt = async () => {
+      if (cancelled) return;
+      if (!canRefresh) return expire();
+      try {
+        const next = await authService.refresh?.(session);
+        // Sesi baru memicu efek ini berjalan ulang dan menjadwalkan pembaruan berikutnya.
+        if (!cancelled && next) setSession(next);
+      } catch (err) {
+        if (cancelled) return;
+        const temporary =
+          err instanceof AuthError &&
+          (err.code === "network" || err.code === "server_error" || err.code === "rate_limited");
+        if (temporary && Date.now() < session.expiresAt) {
+          timer = setTimeout(attempt, RETRY_MS);
+        } else {
+          expire();
+        }
+      }
+    };
+
+    const lead = canRefresh ? REFRESH_LEAD_MS : 0;
+    timer = setTimeout(attempt, Math.max(session.expiresAt - lead - Date.now(), 0));
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [session]);
 
+  // Logout/login di tab lain ikut tersinkron.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === SESSION_KEY) setSession(authService.restore());

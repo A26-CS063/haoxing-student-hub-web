@@ -8,6 +8,8 @@ export interface AuthService {
   logout(): Promise<void>;
   /** Memulihkan sesi dari penyimpanan. null jika tidak ada atau sudah kedaluwarsa. */
   restore(): Session | null;
+  /** Opsional: memperbarui token sebelum kedaluwarsa. Hanya ada pada mode "api". */
+  refresh?(session: Session): Promise<Session>;
 }
 
 /** Ganti lewat VITE_AUTH_MODE di file .env ("mock" atau "api"). */
