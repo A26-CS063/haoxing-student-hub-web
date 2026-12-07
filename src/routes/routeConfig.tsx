@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
 import {
   BellRing,
+  CalendarCheck,
+  ClipboardCheck,
   FileText,
   Globe,
   GraduationCap,
@@ -11,11 +13,10 @@ import {
 } from "lucide-react";
 
 import AiAssistantPage from "@/pages/AiAssistantPage";
+import AssessmentsPage from "@/pages/AssessmentsPage";
 import CmsPage from "@/pages/AdminCmsPage";
 import DashboardPage from "@/pages/DashboardPage";
-import FollowupsPage from "@/pages/FollowupsPage";
-import KnowledgeBasePage from "@/pages/KnowledgeBasePage";
-import RulesPage from "@/pages/RulesPage";
+import EnrollmentsPage from "@/pages/EnrollmentsPage";
 import StudentsPage from "@/pages/StudentsPage";
 import type { Role } from "@/types/auth";
 
@@ -36,11 +37,11 @@ export interface AppRoute {
 export const APP_ROUTES: AppRoute[] = [
   { path: "/portal", label: "Beranda", icon: LayoutDashboard, roles: ["admin", "owner"], component: DashboardPage },
   { path: "/portal/siswa", label: "Data siswa", icon: GraduationCap, roles: ["admin", "owner"], component: StudentsPage },
-  { path: "/portal/tindak-lanjut", label: "Tindak lanjut", icon: BellRing, roles: ["admin", "owner"], component: FollowupsPage },
+  { path: "/portal/pendaftaran-kelas", label: "Pendaftaran kelas", icon: CalendarCheck, roles: ["admin", "owner"], component: EnrollmentsPage },
+  { path: "/portal/penilaian", label: "Penilaian", icon: ClipboardCheck, roles: ["admin", "owner"], component: AssessmentsPage },
   { path: "/portal/asisten-ai", label: "Asisten AI", icon: Sparkles, roles: ["admin", "owner"], component: AiAssistantPage },
   { path: "/portal/cms", label: "Kelola website", icon: Globe, roles: ["admin"], component: CmsPage },
-  { path: "/portal/dokumen", label: "Dokumen aturan", icon: FileText, roles: ["admin"], component: KnowledgeBasePage },
-  { path: "/portal/aturan", label: "Aturan tindak lanjut", icon: SlidersHorizontal, roles: ["admin"], component: RulesPage },
+
 ];
 
 export function routesForRole(role: Role): AppRoute[] {

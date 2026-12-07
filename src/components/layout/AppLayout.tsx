@@ -21,9 +21,9 @@ export function AppLayout() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen overflow-hidden">
       {/* Sidebar desktop */}
-      <aside className="hidden w-64 shrink-0 border-r bg-card md:block">
+      <aside className="hidden h-full shrink-0 border-r bg-card md:block">
         <Sidebar role={role} />
       </aside>
 
@@ -36,14 +36,14 @@ export function AppLayout() {
             className="absolute inset-0 bg-black/40"
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 w-64 border-r bg-card shadow-lg">
+          <aside className="absolute inset-y-0 left-0 h-full border-r bg-card shadow-lg">
             <Sidebar role={role} onNavigate={() => setMenuOpen(false)} />
           </aside>
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between gap-3 border-b bg-card px-4 md:px-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-card px-4 md:px-6">
           <Button
             variant="ghost"
             size="icon"
@@ -66,8 +66,10 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-8">
-          <Outlet />
+        <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-7xl space-y-6">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

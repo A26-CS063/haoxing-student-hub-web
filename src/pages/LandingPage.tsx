@@ -1,9 +1,11 @@
+import { useState } from "react";
 import {
   ArrowRight,
   AtSign,
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Globe2,
   MapPin,
@@ -23,10 +25,10 @@ import { safeImageUrl, toInstagramLink, toWaLink } from "@/lib/cms/links";
 import { cn } from "@/lib/utils";
 import type {
   BenefitIconKey,
-  BenefitItem,
-  HeroStatItem,
-  TestimonialItem,
-} from "@/types/cms";
+  CmsBenefitItem,
+  CmsHeroStat,
+  CmsTestimonialItem,
+} from "@/types/cms.types";
 
 const WA_TARGET = { target: "_blank", rel: "noopener noreferrer" } as const;
 
@@ -36,14 +38,43 @@ const BENEFIT_ICONS: Record<BenefitIconKey, typeof Users> = {
   book: BookOpen,
 };
 
-const DEFAULT_HERO_STATS: HeroStatItem[] = [];
-const DEFAULT_BENEFITS: BenefitItem[] = [];
-const DEFAULT_TESTIMONIALS: TestimonialItem[] = [];
+const DEFAULT_HERO_STATS: CmsHeroStat[] = [];
+const DEFAULT_BENEFITS: CmsBenefitItem[] = [];
+const DEFAULT_TESTIMONIALS: CmsTestimonialItem[] = [];
+
+interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+const LANDING_FAQ_ITEMS: FaqItem[] = [
+  {
+    question: "Bagaimana cara mendaftar dan menentukan level kelas?",
+    answer:
+      "Calon siswa dapat menghubungi admin melalui WhatsApp untuk konsultasi awal atau mengikuti sesi penempatan level sesuai kemampuan dasar maupun target HSK/percakapan.",
+  },
+  {
+    question: "Apa perbedaan kelas online dan offline di Haoxing?",
+    answer:
+      "Kelas offline berlangsung tatap muka dengan pendampingan langsung dari Laoshi, sedangkan kelas online memungkinkan belajar jarak jauh secara interaktif dengan materi yang terstruktur.",
+  },
+  {
+    question: "Apakah tersedia bimbingan persiapan ujian HSK?",
+    answer:
+      "Ya, materi dan latihan disusun bertahap agar siswa terbiasa dengan pola soal, kosakata, serta target level yang dibutuhkan.",
+  },
+  {
+    question: "Bagaimana jika saya ingin menanyakan jadwal atau biaya detail?",
+    answer:
+      "Silakan klik tombol konsultasi WhatsApp pada program pilihan atau bagian kontak di bawah untuk mendapatkan informasi jadwal dan biaya terbaru.",
+  },
+];
 
 export default function LandingPage() {
   const { content } = useCms();
   const { session } = useAuth();
   const { hero, programs, tutors, contact } = content;
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const waLink = toWaLink(contact.whatsapp ?? "");
   const igLink = toInstagramLink(contact.instagram ?? "");
@@ -97,6 +128,9 @@ export default function LandingPage() {
             </a>
             <a href="#testimoni" className="underline-offset-4 hover:underline">
               Testimoni
+            </a>
+            <a href="#faq" className="underline-offset-4 hover:underline">
+              FAQ
             </a>
             <a href="#kontak" className="underline-offset-4 hover:underline">
               Kontak
@@ -234,7 +268,13 @@ export default function LandingPage() {
             {benefits.length > 0 && (
               <div className="mt-12 grid gap-6 md:grid-cols-3">
                 {benefits.map((item) => {
-                  const Icon = BENEFIT_ICONS[item.icon] ?? BookOpen;
+                  const iconKey: BenefitIconKey =
+                    item.icon === "users" ||
+                    item.icon === "clock" ||
+                    item.icon === "book"
+                      ? item.icon
+                      : "book";
+                  const Icon = BENEFIT_ICONS[iconKey] ?? BookOpen;
                   return (
                     <div
                       key={item.id}
@@ -274,7 +314,7 @@ export default function LandingPage() {
               </div>
 
               <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {programs.map((p) => {
+                {programs.map((p, idx) => {
                   const programImage = safeImageUrl(p.imageUrl);
                   const link = toWaLink(
                     contact.whatsapp ?? "",
@@ -282,7 +322,7 @@ export default function LandingPage() {
                   );
                   return (
                     <article
-                      key={p.id}
+                      key={p.id || `prog-${idx}`}
                       className="flex flex-col gap-4 rounded-3xl border bg-card p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
                     >
                       {programImage && (
@@ -405,11 +445,11 @@ export default function LandingPage() {
               </div>
 
               <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {tutors.map((t) => {
+                {tutors.map((t, idx) => {
                   const tutorPhoto = safeImageUrl(t.photoUrl);
                   return (
                     <article
-                      key={t.id}
+                      key={t.id || `tut-${idx}`}
                       className="flex flex-col gap-4 rounded-3xl border border-primary-foreground/15 bg-primary-foreground/5 p-6"
                     >
                       {tutorPhoto && (
@@ -461,7 +501,9 @@ export default function LandingPage() {
 
               <div className="mt-10 grid gap-6 md:grid-cols-3">
                 {testimonials.map((item) => {
-                  const avatar = safeImageUrl(item.avatarUrl);
+                  const avatar = safeImageUrl(
+                    (item as { avatarUrl?: string }).avatarUrl,
+                  );
                   return (
                     <article
                       key={item.id}
@@ -485,7 +527,9 @@ export default function LandingPage() {
                           <p className="font-heading text-base font-semibold text-primary">
                             {item.name}
                           </p>
-                          <p className="text-xs text-muted-foreground">{item.role}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {item.roleOrProgram ?? ""}
+                          </p>
                         </div>
                       </div>
                     </article>
@@ -495,6 +539,56 @@ export default function LandingPage() {
             </div>
           </section>
         )}
+
+        {/* FAQ */}
+        <section id="faq" className="scroll-mt-20 border-t bg-brand-beige/25">
+          <div className="mx-auto max-w-4xl px-6 py-16 md:py-20">
+            <div className="mx-auto max-w-2xl text-center">
+              <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
+                Pertanyaan Umum
+              </span>
+              <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
+                FAQ Haoxing
+              </h2>
+              <p className="mt-3 text-sm text-muted-foreground md:text-base">
+                Jawaban singkat seputar pendaftaran, sistem kelas, dan program belajar.
+              </p>
+            </div>
+
+            <div className="mt-10 flex flex-col gap-3">
+              {LANDING_FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div
+                    key={item.question}
+                    className="overflow-hidden rounded-2xl border bg-card shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-primary transition-colors hover:bg-muted/40"
+                    >
+                      <span className="text-sm md:text-base">{item.question}</span>
+                      <ChevronDown
+                        className={cn(
+                          "size-4 shrink-0 text-muted-foreground transition-transform",
+                          isOpen && "rotate-180",
+                        )}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="border-t px-5 py-4 text-sm leading-relaxed text-muted-foreground">
+                        {item.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
         {/* Kontak */}
         <section id="kontak" className="scroll-mt-20 border-t">

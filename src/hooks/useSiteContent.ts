@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { DEFAULT_CONTENT } from "@/lib/cms/defaultContent";
 import { getContent } from "@/services/cms/cmsService";
-import type { SiteContent } from "@/types/cms";
+import type { SiteContent } from "@/types/cms.types";
 
 /** Isi website untuk landing page. Langsung menampilkan isi awal, lalu diganti saat data terbaru tiba. */
 export function useSiteContent() {

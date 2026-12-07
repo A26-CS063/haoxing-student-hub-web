@@ -1,992 +1,1083 @@
-import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  CheckCircle2,
+  Eye,
+  LayoutTemplate,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Trash2,
+} from 'lucide-react';
 
-import { ImageField } from "@/components/ImageField";
-import { Button } from "@/components/ui/button";
-import { useCms } from "@/context/CmsContext";
-import { DEFAULT_CMS_CONTENT } from "@/services/cms/cmsService";
-import type { BenefitIconKey, SiteContent } from "@/types/cms";
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { useAuth } from '@/context/AuthContext';
+import { useCms } from '@/context/CmsContext';
+import { safeImageUrl } from '@/lib/cms/links';
+import { SESSION_KEY } from '@/services/auth/sessionStore';
+import type { SiteContent } from '@/types/cms.types';
 
-type TabKey =
-  | "hero"
-  | "benefits"
-  | "programs"
-  | "opportunity"
-  | "tutors"
-  | "testimonials"
-  | "contact";
+type WebsiteSectionKey = 'hero' | 'programs' | 'tutors' | 'contact';
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: "hero", label: "Hero & Gambar" },
-  { key: "benefits", label: "Keunggulan" },
-  { key: "programs", label: "Program" },
-  { key: "opportunity", label: "Banner Peluang" },
-  { key: "tutors", label: "Laoshi / Tutor" },
-  { key: "testimonials", label: "Testimoni" },
-  { key: "contact", label: "Kontak" },
-];
+const SECTION_LABELS: Record<WebsiteSectionKey, string> = {
+  hero: 'Hero & Banner',
+  programs: 'Program Kelas',
+  tutors: 'Pengajar / Laoshi',
+  contact: 'Kontak',
+};
 
-export default function AdminCmsPage() {
-  const {
-    content,
-    loading,
-    saving,
-    updateLocalContent,
-    persistContent,
-    resetToEmpty,
-  } = useCms();
-  const [activeTab, setActiveTab] = useState<TabKey>("hero");
-  const [draft, setDraft] = useState<SiteContent>(DEFAULT_CMS_CONTENT);
-  const [hydrated, setHydrated] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+const MAX_CMS_PAYLOAD_BYTES = 100 * 1024;
 
-  useEffect(() => {
-    if (!loading && !hydrated) {
-      setDraft(content);
-      setHydrated(true);
-    }
-  }, [content, loading, hydrated]);
+const RAW_API_BASE =
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://haoxing-core-api.vercel.app';
+const API_BASE_URL = RAW_API_BASE.trim().replace(/\/+$/, '');
 
-  const syncDraft = (updater: (prev: SiteContent) => SiteContent) => {
-    setStatusMsg(null);
-    setDraft((prev) => {
-      const next = updater(prev);
-      updateLocalContent(next);
-      return next;
-    });
+interface StrictCmsPayload {
+  hero: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    highlights: string[];
+    imageUrl: string;
   };
-
-  const handleSave = async (e: FormEvent) => {
-    e.preventDefault();
-    setStatusMsg(null);
-    await persistContent(draft);
-    setStatusMsg("Konten berhasil disimpan.");
+  programs: Array<{
+    id?: string;
+    name: string;
+    description: string;
+    tag: string;
+    priceLabel: string;
+    priceNote: string;
+    features: string[];
+  }>;
+  tutors: Array<{
+    id?: string;
+    name: string;
+    mode: 'online' | 'offline';
+    credentials: string[];
+  }>;
+  contact: {
+    address: string;
+    whatsapp: string;
+    instagram: string;
   };
+}
 
-  const handleReset = () => {
-    setStatusMsg(null);
-    resetToEmpty();
-    setDraft(DEFAULT_CMS_CONTENT);
-    setStatusMsg("Konten dikosongkan ke default awal.");
+function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
+  return {
+    hero: {
+      eyebrow: source.hero.eyebrow ?? '',
+      title: source.hero.title ?? '',
+      subtitle: source.hero.subtitle ?? '',
+      ctaLabel: source.hero.ctaLabel ?? '',
+      highlights: (source.hero.highlights ?? []).slice(0, 5),
+      imageUrl: source.hero.imageUrl ?? '',
+    },
+    programs: (source.programs ?? []).slice(0, 12).map((p) => ({
+      ...(p.id ? { id: p.id } : {}),
+      name: p.name ?? '',
+      description: p.description ?? '',
+      tag: p.tag ?? '',
+      priceLabel: p.priceLabel ?? '',
+      priceNote: p.priceNote ?? '',
+      features: (p.features ?? []).slice(0, 10),
+    })),
+    tutors: (source.tutors ?? []).slice(0, 24).map((t) => ({
+      ...(t.id ? { id: t.id } : {}),
+      name: t.name ?? '',
+      mode: t.mode === 'offline' ? 'offline' : 'online',
+      credentials: (t.credentials ?? []).slice(0, 6),
+    })),
+    contact: {
+      address: source.contact.address ?? '',
+      whatsapp: source.contact.whatsapp ?? '',
+      instagram: source.contact.instagram ?? '',
+    },
   };
+}
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-6 py-12 text-sm text-muted-foreground">
-        Memuat data konten...
-      </div>
-    );
+function getAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      window.localStorage.getItem(SESSION_KEY) ??
+      window.localStorage.getItem('hsh.session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { accessToken?: string };
+    return parsed.accessToken?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function putCmsContentToBackend(payload: StrictCmsPayload): Promise<void> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin.');
   }
 
-  const stats = draft.hero.stats ?? [];
-  const floatingBadge = draft.hero.floatingBadge ?? { title: "", subtitle: "" };
-  const benefits = draft.benefits ?? [];
-  const opportunity = draft.opportunity ?? {
-    badge: "",
-    title: "",
-    description: "",
-    ctaLabel: "",
+  const cleanBase = API_BASE_URL.endsWith('/api/v1')
+    ? API_BASE_URL
+    : `${API_BASE_URL}/api/v1`;
+
+  const response = await fetch(`${cleanBase}/cms/content`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    message?: string;
+    errors?: string[];
   };
-  const testimonials = draft.testimonials ?? [];
+
+  if (!response.ok) {
+    const detail =
+      Array.isArray(data.errors) && data.errors.length > 0
+        ? ` (${data.errors[0]})`
+        : '';
+    throw new Error(
+      (data.message || `Gagal menyimpan konten CMS (HTTP ${response.status})`) + detail,
+    );
+  }
+}
+
+function cloneContent(source: SiteContent): SiteContent {
+  return JSON.parse(JSON.stringify(source)) as SiteContent;
+}
+
+function createEmptyProgram(index: number) {
+  return {
+    id: `prog-${Date.now()}-${index}`,
+    name: '',
+    description: '',
+    tag: '',
+    priceLabel: '',
+    priceNote: '',
+    features: [] as string[],
+  };
+}
+
+function createEmptyTutor(index: number) {
+  return {
+    id: `tut-${Date.now()}-${index}`,
+    name: '',
+    mode: 'online' as const,
+    credentials: [] as string[],
+  };
+}
+
+export const AdminCmsPage: React.FC = () => {
+  const { role } = useAuth();
+  const { content, loading, error, refreshContent } = useCms();
+
+  // Pilih Bagian Website
+  const [selectedSection, setSelectedSection] = useState<WebsiteSectionKey>('hero');
+
+  // State draf lokal untuk Edit Teks, Gambar, Banner & Preview Website
+  const [draft, setDraft] = useState<SiteContent>(() => cloneContent(content));
+  const [showPreview, setShowPreview] = useState<boolean>(true);
+  const [confirmPublish, setConfirmPublish] = useState<boolean>(false);
+
+  // Input bantu array teks
+  const [highlightsText, setHighlightsText] = useState<string>(
+    content.hero.highlights.join('\n'),
+  );
+
+  const [publishing, setPublishing] = useState<boolean>(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [publishSuccess, setPublishSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    const cloned = cloneContent(content);
+    setDraft(cloned);
+    setHighlightsText(cloned.hero.highlights.join('\n'));
+  }, [content]);
+
+  const isAdmin = role === 'admin';
+
+  const strictPayload = useMemo(() => toStrictCmsPayload(draft), [draft]);
+
+  const payloadSizeBytes = useMemo(() => {
+    try {
+      return new TextEncoder().encode(JSON.stringify(strictPayload)).length;
+    } catch {
+      return 0;
+    }
+  }, [strictPayload]);
+
+  function handleSelectSection(section: WebsiteSectionKey) {
+    setSelectedSection(section);
+    setLocalError(null);
+    setPublishSuccess(null);
+  }
+
+  function handleHeroFieldChange(
+    field: 'eyebrow' | 'title' | 'subtitle' | 'ctaLabel' | 'imageUrl',
+    value: string,
+  ) {
+    setPublishSuccess(null);
+    setLocalError(null);
+    setDraft((prev) => ({
+      ...prev,
+      hero: {
+        ...prev.hero,
+        [field]: value,
+      },
+    }));
+  }
+
+  function handleHighlightsChange(rawText: string) {
+    setPublishSuccess(null);
+    setLocalError(null);
+    setHighlightsText(rawText);
+    const items = rawText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+
+    setDraft((prev) => ({
+      ...prev,
+      hero: {
+        ...prev.hero,
+        highlights: items,
+      },
+    }));
+  }
+
+  function handleProgramChange(
+    index: number,
+    field: 'name' | 'description' | 'tag' | 'priceLabel' | 'priceNote',
+    value: string,
+  ) {
+    setPublishSuccess(null);
+    setDraft((prev) => {
+      const nextPrograms = [...prev.programs];
+      if (!nextPrograms[index]) return prev;
+      nextPrograms[index] = {
+        ...nextPrograms[index],
+        [field]: value,
+      };
+      return { ...prev, programs: nextPrograms };
+    });
+  }
+
+  function handleProgramFeaturesChange(index: number, rawLines: string) {
+    setPublishSuccess(null);
+    const features = rawLines
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+
+    setDraft((prev) => {
+      const nextPrograms = [...prev.programs];
+      if (!nextPrograms[index]) return prev;
+      nextPrograms[index] = {
+        ...nextPrograms[index],
+        features,
+      };
+      return { ...prev, programs: nextPrograms };
+    });
+  }
+
+  function handleAddProgram() {
+    setPublishSuccess(null);
+    setDraft((prev) => {
+      if (prev.programs.length >= 12) return prev;
+      return {
+        ...prev,
+        programs: [...prev.programs, createEmptyProgram(prev.programs.length)],
+      };
+    });
+  }
+
+  function handleRemoveProgram(index: number) {
+    setPublishSuccess(null);
+    setDraft((prev) => ({
+      ...prev,
+      programs: prev.programs.filter((_, idx) => idx !== index),
+    }));
+  }
+
+  function handleTutorChange(
+    index: number,
+    field: 'name' | 'mode',
+    value: string,
+  ) {
+    setPublishSuccess(null);
+    setDraft((prev) => {
+      const nextTutors = [...prev.tutors];
+      if (!nextTutors[index]) return prev;
+      nextTutors[index] = {
+        ...nextTutors[index],
+        [field]:
+          field === 'mode' ? (value === 'offline' ? 'offline' : 'online') : value,
+      };
+      return { ...prev, tutors: nextTutors };
+    });
+  }
+
+  function handleTutorCredentialsChange(index: number, rawLines: string) {
+    setPublishSuccess(null);
+    const credentials = rawLines
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+
+    setDraft((prev) => {
+      const nextTutors = [...prev.tutors];
+      if (!nextTutors[index]) return prev;
+      nextTutors[index] = {
+        ...nextTutors[index],
+        credentials,
+      };
+      return { ...prev, tutors: nextTutors };
+    });
+  }
+
+  function handleAddTutor() {
+    setPublishSuccess(null);
+    setDraft((prev) => {
+      if (prev.tutors.length >= 24) return prev;
+      return {
+        ...prev,
+        tutors: [...prev.tutors, createEmptyTutor(prev.tutors.length)],
+      };
+    });
+  }
+
+  function handleRemoveTutor(index: number) {
+    setPublishSuccess(null);
+    setDraft((prev) => ({
+      ...prev,
+      tutors: prev.tutors.filter((_, idx) => idx !== index),
+    }));
+  }
+
+  function handleContactFieldChange(
+    field: 'address' | 'whatsapp' | 'instagram',
+    value: string,
+  ) {
+    setPublishSuccess(null);
+    setDraft((prev) => ({
+      ...prev,
+      contact: {
+        ...prev.contact,
+        [field]: value,
+      },
+    }));
+  }
+
+  function handleNotPublishYet() {
+    setConfirmPublish(false);
+    setShowPreview(true);
+    setPublishSuccess(null);
+  }
+
+  function handleDiscardDraft() {
+    const cloned = cloneContent(content);
+    setDraft(cloned);
+    setHighlightsText(cloned.hero.highlights.join('\n'));
+    setConfirmPublish(false);
+    setLocalError(null);
+    setPublishSuccess(null);
+  }
+
+  async function handlePublishToDatabase(e: FormEvent) {
+    e.preventDefault();
+    setLocalError(null);
+    setPublishSuccess(null);
+
+    if (!isAdmin) {
+      setLocalError('Hanya peran Admin yang dapat memublikasikan perubahan CMS.');
+      return;
+    }
+
+    if (!strictPayload.hero.title.trim()) {
+      setLocalError('Judul Hero wajib diisi sebelum dipublikasikan.');
+      return;
+    }
+
+    if (payloadSizeBytes > MAX_CMS_PAYLOAD_BYTES) {
+      setLocalError('Ukuran data konten melebihi batas 100 KB.');
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      await putCmsContentToBackend(strictPayload);
+      await refreshContent();
+      setConfirmPublish(false);
+      setPublishSuccess(
+        'Konten berhasil disimpan ke database. Landing Page telah ter-update.',
+      );
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Gagal menyimpan konten CMS ke database.',
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const previewHeroImage = safeImageUrl(draft.hero.imageUrl);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-6 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-5">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      {/* Header CMS / Edit Konten */}
+      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-heading text-3xl font-semibold text-primary">
-            Dashboard CMS Landing Page
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              CMS / Edit Konten Landing Page
+            </h1>
+          </div>
           <p className="text-sm text-muted-foreground">
-            Ubah teks, daftar item, dan gambar di sisi front-end sebelum disinkronkan ke backend.
+            Pilih bagian website, edit teks/gambar/banner, periksa preview, lalu publikasikan ke database.
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="tabular-nums">
+            {(payloadSizeBytes / 1024).toFixed(1)} / 100 KB
+          </Badge>
           <Button
             type="button"
             variant="outline"
-            onClick={handleReset}
-            disabled={saving}
-            className="rounded-full px-4 font-semibold"
+            size="sm"
+            onClick={() => void refreshContent()}
+            disabled={loading || publishing}
           >
-            <RotateCcw className="mr-1.5 size-4" />
-            Kosongkan
+            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
+            Muat Ulang
           </Button>
           <Button
             type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="rounded-full px-6 font-bold"
+            variant="outline"
+            size="sm"
+            onClick={handleDiscardDraft}
+            disabled={publishing}
           >
-            <Save className="mr-1.5 size-4" />
-            {saving ? "Menyimpan..." : "Simpan Perubahan"}
+            <RotateCcw className="size-4" />
+            Reset Draf
           </Button>
         </div>
       </div>
 
-      {statusMsg && (
-        <div className="rounded-2xl border bg-brand-beige/60 px-4 py-3 text-sm font-semibold text-primary">
-          {statusMsg}
-        </div>
+      {!isAdmin && (
+        <Alert>
+          <AlertTitle>Mode Pantau</AlertTitle>
+          <AlertDescription>
+            Perubahan konten ke database hanya diizinkan untuk akun dengan peran <strong>admin</strong>.
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Navigasi Tab */}
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
+      {(error || localError) && (
+        <Alert variant="destructive">
+          <AlertTitle>Kesalahan CMS</AlertTitle>
+          <AlertDescription>{localError ?? error}</AlertDescription>
+        </Alert>
+      )}
+
+      {publishSuccess && (
+        <Alert>
+          <CheckCircle2 className="size-4" />
+          <AlertTitle>Landing Page Ter-update</AlertTitle>
+          <AlertDescription>{publishSuccess}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* 1. PILIH BAGIAN WEBSITE */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">1. Pilih Bagian Website</CardTitle>
+          <CardDescription>
+            Pilih seksi Landing Page yang ingin Anda ubah.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button
             type="button"
-            onClick={() => setActiveTab(t.key)}
-            className={`rounded-full px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
-              activeTab === t.key
-                ? "bg-primary text-primary-foreground"
-                : "border bg-card text-primary hover:bg-muted"
-            }`}
+            variant={selectedSection === 'hero' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => handleSelectSection('hero')}
           >
-            {t.label}
-          </button>
-        ))}
-      </div>
+            Hero & Banner
+          </Button>
+          <Button
+            type="button"
+            variant={selectedSection === 'programs' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => handleSelectSection('programs')}
+          >
+            Program Kelas ({draft.programs.length})
+          </Button>
+          <Button
+            type="button"
+            variant={selectedSection === 'tutors' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => handleSelectSection('tutors')}
+          >
+            Pengajar / Laoshi ({draft.tutors.length})
+          </Button>
+          <Button
+            type="button"
+            variant={selectedSection === 'contact' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => handleSelectSection('contact')}
+          >
+            Kontak
+          </Button>
+        </CardContent>
+      </Card>
 
-      <form onSubmit={handleSave} className="space-y-8 rounded-3xl border bg-card p-6">
-        {/* TAB 1: HERO */}
-        {activeTab === "hero" && (
-          <div className="space-y-6">
-            <h2 className="font-heading text-xl font-semibold text-primary">
-              Bagian Hero & Visual
-            </h2>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-primary">Judul Utama (H1)</label>
-                <input
-                  type="text"
-                  value={draft.hero.title}
-                  onChange={(e) =>
-                    syncDraft((prev) => ({
-                      ...prev,
-                      hero: { ...prev.hero, title: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-                />
+      {/* 2. EDIT TEKS, GAMBAR, BANNER + 3. PREVIEW WEBSITE */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Kolom Editor */}
+        <div className="space-y-6 lg:col-span-7">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <PencilLine className="size-4 text-primary" />
+                <CardTitle className="text-base">
+                  2. Edit {SECTION_LABELS[selectedSection]}
+                </CardTitle>
               </div>
+              <CardDescription>
+                Perubahan langsung tercermin pada Preview Website di samping.
+              </CardDescription>
+            </CardHeader>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-primary">Label Tombol Utama</label>
-                <input
-                  type="text"
-                  value={draft.hero.ctaLabel ?? ""}
-                  onChange={(e) =>
-                    syncDraft((prev) => ({
-                      ...prev,
-                      hero: { ...prev.hero, ctaLabel: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-primary">Subtitle / Deskripsi</label>
-              <textarea
-                rows={3}
-                value={draft.hero.subtitle ?? ""}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    hero: { ...prev.hero, subtitle: e.target.value },
-                  }))
-                }
-                className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-primary">
-                Highlights (pisahkan dengan koma)
-              </label>
-              <input
-                type="text"
-                value={draft.hero.highlights.join(", ")}
-                onChange={(e) => {
-                  const list = e.target.value
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  syncDraft((prev) => ({
-                    ...prev,
-                    hero: { ...prev.hero, highlights: list },
-                  }));
-                }}
-                className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-              />
-            </div>
-
-            <ImageField
-              label="Gambar Hero"
-              value={draft.hero.imageUrl}
-              onChange={(nextUrl) =>
-                syncDraft((prev) => ({
-                  ...prev,
-                  hero: { ...prev.hero, imageUrl: nextUrl },
-                }))
-              }
-            />
-
-            {/* Floating Badge */}
-            <div className="grid gap-4 rounded-2xl border p-4 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-primary">Judul Badge Melayang</label>
-                <input
-                  type="text"
-                  value={floatingBadge.title}
-                  onChange={(e) =>
-                    syncDraft((prev) => ({
-                      ...prev,
-                      hero: {
-                        ...prev.hero,
-                        floatingBadge: {
-                          ...floatingBadge,
-                          title: e.target.value,
-                        },
-                      },
-                    }))
-                  }
-                  className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-primary">Subjudul Badge Melayang</label>
-                <input
-                  type="text"
-                  value={floatingBadge.subtitle}
-                  onChange={(e) =>
-                    syncDraft((prev) => ({
-                      ...prev,
-                      hero: {
-                        ...prev.hero,
-                        floatingBadge: {
-                          ...floatingBadge,
-                          subtitle: e.target.value,
-                        },
-                      },
-                    }))
-                  }
-                  className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Statistik Hero */}
-            <div className="space-y-3 border-t pt-5">
-              <div className="flex items-center justify-between">
-                <h3 className="font-heading text-base font-semibold text-primary">
-                  Statistik Hero
-                </h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={() =>
-                    syncDraft((prev) => ({
-                      ...prev,
-                      hero: {
-                        ...prev.hero,
-                        stats: [
-                          ...(prev.hero.stats ?? []),
-                          { id: `stat-${Date.now()}`, value: "", label: "" },
-                        ],
-                      },
-                    }))
-                  }
-                >
-                  <Plus className="mr-1 size-4" /> Tambah Stat
-                </Button>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-3">
-                {stats.map((st) => (
-                  <div key={st.id} className="space-y-2 rounded-2xl border p-4">
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          syncDraft((prev) => ({
-                            ...prev,
-                            hero: {
-                              ...prev.hero,
-                              stats: (prev.hero.stats ?? []).filter(
-                                (item) => item.id !== st.id,
-                              ),
-                            },
-                          }))
-                        }
-                        className="text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+            <CardContent className="space-y-4">
+              {selectedSection === 'hero' && (
+                <div className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label htmlFor="cms-hero-eyebrow" className="text-xs font-semibold">
+                        Eyebrow / Banner Label
+                      </label>
+                      <input
+                        id="cms-hero-eyebrow"
+                        type="text"
+                        value={draft.hero.eyebrow ?? ''}
+                        onChange={(e) => handleHeroFieldChange('eyebrow', e.target.value)}
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
                     </div>
+                    <div className="space-y-1">
+                      <label htmlFor="cms-hero-cta" className="text-xs font-semibold">
+                        Label Tombol CTA
+                      </label>
+                      <input
+                        id="cms-hero-cta"
+                        type="text"
+                        value={draft.hero.ctaLabel ?? ''}
+                        onChange={(e) => handleHeroFieldChange('ctaLabel', e.target.value)}
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="cms-hero-title" className="text-xs font-semibold">
+                      Judul Utama Hero *
+                    </label>
                     <input
+                      id="cms-hero-title"
                       type="text"
-                      placeholder="Nilai"
-                      value={st.value}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          hero: {
-                            ...prev.hero,
-                            stats: (prev.hero.stats ?? []).map((item) =>
-                              item.id === st.id ? { ...item, value } : item,
-                            ),
-                          },
-                        }));
-                      }}
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      value={draft.hero.title}
+                      onChange={(e) => handleHeroFieldChange('title', e.target.value)}
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm font-semibold"
                     />
-                    <input
-                      type="text"
-                      placeholder="Label"
-                      value={st.label}
-                      onChange={(e) => {
-                        const label = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          hero: {
-                            ...prev.hero,
-                            stats: (prev.hero.stats ?? []).map((item) =>
-                              item.id === st.id ? { ...item, label } : item,
-                            ),
-                          },
-                        }));
-                      }}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="cms-hero-subtitle" className="text-xs font-semibold">
+                      Subjudul Hero
+                    </label>
+                    <textarea
+                      id="cms-hero-subtitle"
+                      rows={3}
+                      value={draft.hero.subtitle ?? ''}
+                      onChange={(e) => handleHeroFieldChange('subtitle', e.target.value)}
                       className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
                     />
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* TAB 2: KEUNGGULAN */}
-        {activeTab === "benefits" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-heading text-xl font-semibold text-primary">
-                Daftar Keunggulan
-              </h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                onClick={() =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    benefits: [
-                      ...(prev.benefits ?? []),
-                      {
-                        id: `ben-${Date.now()}`,
-                        icon: "book",
-                        title: "",
-                        description: "",
-                      },
-                    ],
-                  }))
-                }
-              >
-                <Plus className="mr-1 size-4" /> Tambah Keunggulan
-              </Button>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              {benefits.map((b) => (
-                <div key={b.id} className="space-y-2.5 rounded-2xl border p-4">
-                  <div className="flex items-center justify-between">
-                    <select
-                      value={b.icon}
-                      onChange={(e) => {
-                        const icon = e.target.value as BenefitIconKey;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          benefits: (prev.benefits ?? []).map((item) =>
-                            item.id === b.id ? { ...item, icon } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-2.5 py-1.5 text-xs"
-                    >
-                      <option value="users">Ikon Kelas</option>
-                      <option value="clock">Ikon Jadwal</option>
-                      <option value="book">Ikon Kurikulum</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        syncDraft((prev) => ({
-                          ...prev,
-                          benefits: (prev.benefits ?? []).filter(
-                            (item) => item.id !== b.id,
-                          ),
-                        }))
-                      }
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                  <div className="space-y-1">
+                    <label htmlFor="cms-hero-image" className="text-xs font-semibold">
+                      URL Gambar / Banner (https://... atau /...)
+                    </label>
+                    <input
+                      id="cms-hero-image"
+                      type="text"
+                      placeholder="https://... atau /images/hero.jpg"
+                      value={draft.hero.imageUrl ?? ''}
+                      onChange={(e) => handleHeroFieldChange('imageUrl', e.target.value)}
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Judul keunggulan"
-                    value={b.title}
-                    onChange={(e) => {
-                      const title = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        benefits: (prev.benefits ?? []).map((item) =>
-                          item.id === b.id ? { ...item, title } : item,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                  <textarea
-                    rows={3}
-                    placeholder="Deskripsi"
-                    value={b.description}
-                    onChange={(e) => {
-                      const description = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        benefits: (prev.benefits ?? []).map((item) =>
-                          item.id === b.id ? { ...item, description } : item,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
+
+                  <div className="space-y-1">
+                    <label htmlFor="cms-hero-highlights" className="text-xs font-semibold">
+                      Highlight Keunggulan (1 baris = 1 item, maks 5)
+                    </label>
+                    <textarea
+                      id="cms-hero-highlights"
+                      rows={4}
+                      value={highlightsText}
+                      onChange={(e) => handleHighlightsChange(e.target.value)}
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+              )}
 
-        {/* TAB 3: PROGRAM */}
-        {activeTab === "programs" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-heading text-xl font-semibold text-primary">
-                Program Kelas
-              </h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                onClick={() =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    programs: [
-                      ...prev.programs,
-                      {
-                        id: `prog-${Date.now()}`,
-                        name: "",
-                        tag: "",
-                        description: "",
-                        imageUrl: "",
-                        features: [],
-                        priceLabel: "",
-                        priceNote: "",
-                      },
-                    ],
-                  }))
-                }
-              >
-                <Plus className="mr-1 size-4" /> Tambah Program
-              </Button>
-            </div>
-
-            <div className="space-y-4">
-              {draft.programs.map((p) => (
-                <div key={p.id} className="space-y-3 rounded-2xl border p-5">
+              {selectedSection === 'programs' && (
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-muted-foreground">
-                      ID: {p.id}
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Daftar Program Kelas ({draft.programs.length}/12)
                     </span>
-                    <button
+                    <Button
                       type="button"
-                      onClick={() =>
-                        syncDraft((prev) => ({
-                          ...prev,
-                          programs: prev.programs.filter((item) => item.id !== p.id),
-                        }))
-                      }
-                      className="text-muted-foreground hover:text-destructive"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddProgram}
+                      disabled={draft.programs.length >= 12}
                     >
-                      <Trash2 className="size-4" />
-                    </button>
+                      <Plus className="size-4" />
+                      Tambah Program
+                    </Button>
                   </div>
 
-                  <div className="grid gap-3 md:grid-cols-2">
+                  {draft.programs.map((prog, idx) => (
+                    <div key={prog.id || `p-${idx}`} className="space-y-3 rounded-xl border p-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">Program #{idx + 1}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveProgram(idx)}
+                          className="text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                          Hapus
+                        </Button>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          placeholder="Nama program *"
+                          value={prog.name}
+                          onChange={(e) => handleProgramChange(idx, 'name', e.target.value)}
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Tag / badge (opsional)"
+                          value={prog.tag ?? ''}
+                          onChange={(e) => handleProgramChange(idx, 'tag', e.target.value)}
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Label harga (contoh: Rp 850.000)"
+                          value={prog.priceLabel ?? ''}
+                          onChange={(e) =>
+                            handleProgramChange(idx, 'priceLabel', e.target.value)
+                          }
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Catatan harga (contoh: per bulan)"
+                          value={prog.priceNote ?? ''}
+                          onChange={(e) =>
+                            handleProgramChange(idx, 'priceNote', e.target.value)
+                          }
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+
+                      <textarea
+                        rows={2}
+                        placeholder="Deskripsi program"
+                        value={prog.description ?? ''}
+                        onChange={(e) =>
+                          handleProgramChange(idx, 'description', e.target.value)
+                        }
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
+
+                      <textarea
+                        rows={3}
+                        placeholder="Fitur program (1 baris = 1 fitur, maks 10)"
+                        value={(prog.features ?? []).join('\n')}
+                        onChange={(e) => handleProgramFeaturesChange(idx, e.target.value)}
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {selectedSection === 'tutors' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Daftar Pengajar / Laoshi ({draft.tutors.length}/24)
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddTutor}
+                      disabled={draft.tutors.length >= 24}
+                    >
+                      <Plus className="size-4" />
+                      Tambah Laoshi
+                    </Button>
+                  </div>
+
+                  {draft.tutors.map((tut, idx) => (
+                    <div key={tut.id || `t-${idx}`} className="space-y-3 rounded-xl border p-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">Laoshi #{idx + 1}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveTutor(idx)}
+                          className="text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                          Hapus
+                        </Button>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          placeholder="Nama pengajar *"
+                          value={tut.name}
+                          onChange={(e) => handleTutorChange(idx, 'name', e.target.value)}
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        />
+                        <select
+                          value={tut.mode}
+                          onChange={(e) => handleTutorChange(idx, 'mode', e.target.value)}
+                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                        >
+                          <option value="online">online</option>
+                          <option value="offline">offline</option>
+                        </select>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        placeholder="Kredensial / pengalaman (1 baris = 1 item, maks 6)"
+                        value={(tut.credentials ?? []).join('\n')}
+                        onChange={(e) => handleTutorCredentialsChange(idx, e.target.value)}
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {selectedSection === 'contact' && (
+                <div className="space-y-4">
+                  <div className="space-y-1">
+                    <label htmlFor="cms-contact-wa" className="text-xs font-semibold">
+                      Nomor WhatsApp * (9–15 digit)
+                    </label>
                     <input
+                      id="cms-contact-wa"
                       type="text"
-                      placeholder="Nama Program"
-                      value={p.name}
-                      onChange={(e) => {
-                        const name = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          programs: prev.programs.map((item) =>
-                            item.id === p.id ? { ...item, name } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-3 py-2 text-sm"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Tag / Kategori"
-                      value={p.tag ?? ""}
-                      onChange={(e) => {
-                        const tag = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          programs: prev.programs.map((item) =>
-                            item.id === p.id ? { ...item, tag } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-3 py-2 text-sm"
+                      value={draft.contact.whatsapp}
+                      onChange={(e) =>
+                        handleContactFieldChange('whatsapp', e.target.value)
+                      }
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
                     />
                   </div>
 
-                  <ImageField
-                    label="Gambar Program (Opsional)"
-                    value={p.imageUrl}
-                    onChange={(nextUrl) =>
-                      syncDraft((prev) => ({
-                        ...prev,
-                        programs: prev.programs.map((item) =>
-                          item.id === p.id ? { ...item, imageUrl: nextUrl } : item,
-                        ),
-                      }))
-                    }
-                  />
-
-                  <textarea
-                    rows={2}
-                    placeholder="Deskripsi program"
-                    value={p.description ?? ""}
-                    onChange={(e) => {
-                      const description = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        programs: prev.programs.map((item) =>
-                          item.id === p.id ? { ...item, description } : item,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-
-                  <input
-                    type="text"
-                    placeholder="Poin fitur (pisahkan dengan koma)"
-                    value={p.features.join(", ")}
-                    onChange={(e) => {
-                      const features = e.target.value
-                        .split(",")
-                        .map((f) => f.trim())
-                        .filter(Boolean);
-                      syncDraft((prev) => ({
-                        ...prev,
-                        programs: prev.programs.map((item) =>
-                          item.id === p.id ? { ...item, features } : item,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1">
+                    <label htmlFor="cms-contact-ig" className="text-xs font-semibold">
+                      Instagram (contoh: @haoxing.id atau haoxing.id)
+                    </label>
                     <input
+                      id="cms-contact-ig"
                       type="text"
-                      placeholder="Label Harga"
-                      value={p.priceLabel ?? ""}
-                      onChange={(e) => {
-                        const priceLabel = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          programs: prev.programs.map((item) =>
-                            item.id === p.id ? { ...item, priceLabel } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-3 py-2 text-sm"
+                      value={draft.contact.instagram}
+                      onChange={(e) =>
+                        handleContactFieldChange('instagram', e.target.value)
+                      }
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
                     />
-                    <input
-                      type="text"
-                      placeholder="Catatan Harga"
-                      value={p.priceNote ?? ""}
-                      onChange={(e) => {
-                        const priceNote = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          programs: prev.programs.map((item) =>
-                            item.id === p.id ? { ...item, priceNote } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-3 py-2 text-sm"
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="cms-contact-address" className="text-xs font-semibold">
+                      Alamat
+                    </label>
+                    <textarea
+                      id="cms-contact-address"
+                      rows={2}
+                      value={draft.contact.address}
+                      onChange={(e) =>
+                        handleContactFieldChange('address', e.target.value)
+                      }
+                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
                     />
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-        {/* TAB 4: BANNER PELUANG */}
-        {activeTab === "opportunity" && (
-          <div className="space-y-4">
-            <h2 className="font-heading text-xl font-semibold text-primary">
-              Banner Peluang Belajar
-            </h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input
-                type="text"
-                placeholder="Badge"
-                value={opportunity.badge}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    opportunity: { ...opportunity, badge: e.target.value },
-                  }))
-                }
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Label Tombol CTA"
-                value={opportunity.ctaLabel}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    opportunity: { ...opportunity, ctaLabel: e.target.value },
-                  }))
-                }
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-            <input
-              type="text"
-              placeholder="Judul Banner"
-              value={opportunity.title}
-              onChange={(e) =>
-                syncDraft((prev) => ({
-                  ...prev,
-                  opportunity: { ...opportunity, title: e.target.value },
-                }))
-              }
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={3}
-              placeholder="Deskripsi"
-              value={opportunity.description}
-              onChange={(e) =>
-                syncDraft((prev) => ({
-                  ...prev,
-                  opportunity: { ...opportunity, description: e.target.value },
-                }))
-              }
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-        )}
-
-        {/* TAB 5: TUTOR */}
-        {activeTab === "tutors" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-heading text-xl font-semibold text-primary">
-                Profil Laoshi / Tutor
-              </h2>
+        {/* Kolom Preview Website + 4. Publikasikan? */}
+        <div className="space-y-6 lg:col-span-5">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Eye className="size-4 text-primary" />
+                  <CardTitle className="text-base">
+                    3. Preview • {SECTION_LABELS[selectedSection]}
+                  </CardTitle>
+                </div>
+                <CardDescription>
+                  Menampilkan pratinjau bagian yang sedang dibuka di nomor 1.
+                </CardDescription>
+              </div>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="rounded-full"
-                onClick={() =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    tutors: [
-                      ...prev.tutors,
-                      {
-                        id: `tut-${Date.now()}`,
-                        name: "",
-                        mode: "online",
-                        photoUrl: "",
-                        credentials: [],
-                      },
-                    ],
-                  }))
-                }
+                onClick={() => setShowPreview((p) => !p)}
               >
-                <Plus className="mr-1 size-4" /> Tambah Tutor
+                {showPreview ? 'Sembunyikan' : 'Tampilkan'}
               </Button>
-            </div>
+            </CardHeader>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              {draft.tutors.map((t) => (
-                <div key={t.id} className="space-y-3 rounded-2xl border p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nama Tutor"
-                      value={t.name}
-                      onChange={(e) => {
-                        const name = e.target.value;
-                        syncDraft((prev) => ({
-                          ...prev,
-                          tutors: prev.tutors.map((item) =>
-                            item.id === t.id ? { ...item, name } : item,
-                          ),
-                        }));
-                      }}
-                      className="flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
-                    />
-                    <select
-                      value={t.mode}
-                      onChange={(e) => {
-                        const mode = e.target.value as "online" | "offline";
-                        syncDraft((prev) => ({
-                          ...prev,
-                          tutors: prev.tutors.map((item) =>
-                            item.id === t.id ? { ...item, mode } : item,
-                          ),
-                        }));
-                      }}
-                      className="rounded-lg border bg-background px-3 py-2 text-sm"
-                    >
-                      <option value="online">Online</option>
-                      <option value="offline">Offline</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        syncDraft((prev) => ({
-                          ...prev,
-                          tutors: prev.tutors.filter((item) => item.id !== t.id),
-                        }))
-                      }
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+            {showPreview && (
+              <CardContent className="space-y-3">
+                {selectedSection === 'hero' && (
+                  <div className="space-y-3 rounded-2xl border bg-muted/20 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {draft.hero.eyebrow && (
+                        <Badge variant="outline">{draft.hero.eyebrow}</Badge>
+                      )}
+                      {draft.hero.ctaLabel && (
+                        <Badge variant="secondary">CTA: {draft.hero.ctaLabel}</Badge>
+                      )}
+                    </div>
+                    <h2 className="text-lg font-bold leading-snug text-primary">
+                      {draft.hero.title || 'Judul Hero'}
+                    </h2>
+                    {draft.hero.subtitle && (
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {draft.hero.subtitle}
+                      </p>
+                    )}
+                    {previewHeroImage && (
+                      <img
+                        src={previewHeroImage}
+                        alt={draft.hero.title || 'Preview Banner'}
+                        className="h-36 w-full rounded-xl object-cover"
+                      />
+                    )}
+                    {draft.hero.highlights.length > 0 && (
+                      <ul className="space-y-1 text-xs">
+                        {draft.hero.highlights.map((h, i) => (
+                          <li key={`${h}-${i}`}>• {h}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
+                )}
 
-                  <ImageField
-                    label="Foto Tutor (Opsional)"
-                    value={t.photoUrl}
-                    onChange={(nextUrl) =>
-                      syncDraft((prev) => ({
-                        ...prev,
-                        tutors: prev.tutors.map((item) =>
-                          item.id === t.id ? { ...item, photoUrl: nextUrl } : item,
-                        ),
-                      }))
-                    }
-                  />
+                {selectedSection === 'programs' && (
+                  <div className="space-y-2.5">
+                    {draft.programs.length === 0 ? (
+                      <div className="rounded-xl border bg-muted/20 p-4 text-xs text-muted-foreground">
+                        Belum ada program kelas pada draf.
+                      </div>
+                    ) : (
+                      draft.programs.map((prog, idx) => (
+                        <div
+                          key={prog.id || `prev-prog-${idx}`}
+                          className="space-y-1.5 rounded-xl border bg-muted/20 p-3.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-bold text-primary">
+                              {prog.name || `Program #${idx + 1}`}
+                            </span>
+                            {prog.tag && <Badge variant="secondary">{prog.tag}</Badge>}
+                          </div>
 
-                  <input
-                    type="text"
-                    placeholder="Kredensial / Pengalaman (pisahkan dengan koma)"
-                    value={t.credentials.join(", ")}
-                    onChange={(e) => {
-                      const credentials = e.target.value
-                        .split(",")
-                        .map((c) => c.trim())
-                        .filter(Boolean);
-                      syncDraft((prev) => ({
-                        ...prev,
-                        tutors: prev.tutors.map((item) =>
-                          item.id === t.id ? { ...item, credentials } : item,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                          {(prog.priceLabel || prog.priceNote) && (
+                            <div className="font-semibold text-foreground">
+                              {prog.priceLabel || '-'}
+                              {prog.priceNote ? (
+                                <span className="ml-1 font-normal text-muted-foreground">
+                                  ({prog.priceNote})
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
 
-        {/* TAB 6: TESTIMONI */}
-        {activeTab === "testimonials" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-heading text-xl font-semibold text-primary">
-                Testimoni Siswa
-              </h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                onClick={() =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    testimonials: [
-                      ...(prev.testimonials ?? []),
-                      {
-                        id: `testi-${Date.now()}`,
-                        name: "",
-                        role: "",
-                        quote: "",
-                        avatarUrl: "",
-                      },
-                    ],
-                  }))
-                }
-              >
-                <Plus className="mr-1 size-4" /> Tambah Testimoni
-              </Button>
-            </div>
+                          {prog.description && (
+                            <p className="leading-relaxed text-muted-foreground">
+                              {prog.description}
+                            </p>
+                          )}
 
-            <div className="grid gap-4 md:grid-cols-3">
-              {testimonials.map((item) => (
-                <div key={item.id} className="space-y-2.5 rounded-2xl border p-4">
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        syncDraft((prev) => ({
-                          ...prev,
-                          testimonials: (prev.testimonials ?? []).filter(
-                            (t) => t.id !== item.id,
-                          ),
-                        }))
-                      }
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                          {prog.features && prog.features.length > 0 && (
+                            <ul className="space-y-0.5 border-t pt-1.5 text-[11px]">
+                              {prog.features.map((feat, fIdx) => (
+                                <li key={`${feat}-${fIdx}`}>• {feat}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      ))
+                    )}
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Nama"
-                    value={item.name}
-                    onChange={(e) => {
-                      const name = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        testimonials: (prev.testimonials ?? []).map((t) =>
-                          t.id === item.id ? { ...t, name } : t,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Peran / Status"
-                    value={item.role}
-                    onChange={(e) => {
-                      const role = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        testimonials: (prev.testimonials ?? []).map((t) =>
-                          t.id === item.id ? { ...t, role } : t,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                  <ImageField
-                    label="Foto Siswa (Opsional)"
-                    value={item.avatarUrl}
-                    onChange={(nextUrl) =>
-                      syncDraft((prev) => ({
-                        ...prev,
-                        testimonials: (prev.testimonials ?? []).map((t) =>
-                          t.id === item.id ? { ...t, avatarUrl: nextUrl } : t,
-                        ),
-                      }))
-                    }
-                  />
-                  <textarea
-                    rows={3}
-                    placeholder="Isi testimoni"
-                    value={item.quote}
-                    onChange={(e) => {
-                      const quote = e.target.value;
-                      syncDraft((prev) => ({
-                        ...prev,
-                        testimonials: (prev.testimonials ?? []).map((t) =>
-                          t.id === item.id ? { ...t, quote } : t,
-                        ),
-                      }));
-                    }}
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                )}
 
-        {/* TAB 7: KONTAK */}
-        {activeTab === "contact" && (
-          <div className="space-y-4">
-            <h2 className="font-heading text-xl font-semibold text-primary">
-              Informasi Kontak
-            </h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              <input
-                type="text"
-                placeholder="Alamat"
-                value={draft.contact.address ?? ""}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    contact: { ...prev.contact, address: e.target.value },
-                  }))
-                }
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Nomor WhatsApp"
-                value={draft.contact.whatsapp ?? ""}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    contact: { ...prev.contact, whatsapp: e.target.value },
-                  }))
-                }
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Username Instagram"
-                value={draft.contact.instagram ?? ""}
-                onChange={(e) =>
-                  syncDraft((prev) => ({
-                    ...prev,
-                    contact: { ...prev.contact, instagram: e.target.value },
-                  }))
-                }
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-        )}
-      </form>
+                {selectedSection === 'tutors' && (
+                  <div className="space-y-2.5">
+                    {draft.tutors.length === 0 ? (
+                      <div className="rounded-xl border bg-muted/20 p-4 text-xs text-muted-foreground">
+                        Belum ada data pengajar pada draf.
+                      </div>
+                    ) : (
+                      draft.tutors.map((tut, idx) => (
+                        <div
+                          key={tut.id || `prev-tut-${idx}`}
+                          className="space-y-1 rounded-xl border bg-muted/20 p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-primary">
+                              {tut.name || `Laoshi #${idx + 1}`}
+                            </span>
+                            <Badge variant="outline">{tut.mode}</Badge>
+                          </div>
+                          {tut.credentials && tut.credentials.length > 0 && (
+                            <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                              {tut.credentials.map((cred, cIdx) => (
+                                <li key={`${cred}-${cIdx}`}>• {cred}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {selectedSection === 'contact' && (
+                  <div className="space-y-2 rounded-2xl border bg-muted/20 p-4 text-xs">
+                    <div>
+                      <span className="font-semibold">WhatsApp:</span>{' '}
+                      {draft.contact.whatsapp || '-'}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Instagram:</span>{' '}
+                      {draft.contact.instagram || '-'}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Alamat:</span>{' '}
+                      {draft.contact.address || '-'}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            )}
+          </Card>
+
+          {/* 4. Publikasikan? */}
+          <Card className="border-primary/40">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">4. Publikasikan?</CardTitle>
+              <CardDescription>
+                Apakah hasil preview sudah siap disimpan ke database dan meng-update Landing Page?
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {!confirmPublish ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleNotPublishYet}
+                  >
+                    Tidak (Edit Lagi)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!isAdmin || publishing}
+                    onClick={() => setConfirmPublish(true)}
+                  >
+                    <Send className="size-4" />
+                    Ya (Lanjut Simpan)
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={(e) => void handlePublishToDatabase(e)} className="space-y-3">
+                  <p className="text-xs font-medium text-primary">
+                    Simpan perubahan draf ini ke Database sekarang?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleNotPublishYet}
+                      disabled={publishing}
+                    >
+                      Tidak, Kembali Edit
+                    </Button>
+                    <Button type="submit" size="sm" disabled={publishing || !isAdmin}>
+                      {publishing ? 'Menyimpan ke Database...' : 'Ya, Simpan ke Database'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
-}
+};
+
+export default AdminCmsPage;

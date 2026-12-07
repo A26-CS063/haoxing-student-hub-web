@@ -1,4 +1,4 @@
-import type { SiteContent } from "@/types/cms";
+import type { SiteContent } from "@/types/cms.types";
 
 /**
  * Isi awal website. Dipakai saat backend/penyimpanan belum berisi apa pun,
