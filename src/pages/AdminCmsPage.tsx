@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Eye,
-  LayoutTemplate,
   PencilLine,
   Plus,
   RefreshCw,
   RotateCcw,
   Send,
   Trash2,
+  Upload,
 } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -37,6 +37,12 @@ const SECTION_LABELS: Record<WebsiteSectionKey, string> = {
 };
 
 const MAX_CMS_PAYLOAD_BYTES = 100 * 1024;
+const MAX_CMS_IMAGE_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 
 const RAW_API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -73,6 +79,12 @@ interface StrictCmsPayload {
     whatsapp: string;
     instagram: string;
   };
+}
+
+function getApiBaseV1(): string {
+  return API_BASE_URL.endsWith('/api/v1')
+    ? API_BASE_URL
+    : `${API_BASE_URL}/api/v1`;
 }
 
 function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
@@ -122,17 +134,57 @@ function getAccessToken(): string | null {
   }
 }
 
+async function uploadCmsImageToBackend(file: File): Promise<string> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin.');
+  }
+
+  const formData = new FormData();
+  formData.append('image', file);
+
+  const response = await fetch(`${getApiBaseV1()}/cms/image`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    message?: string;
+    imageUrl?: string;
+    url?: string;
+    data?: {
+      imageUrl?: string;
+      url?: string;
+    };
+  };
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || `Gagal mengunggah gambar (HTTP ${response.status})`,
+    );
+  }
+
+  const resolvedUrl =
+    data.imageUrl ?? data.url ?? data.data?.imageUrl ?? data.data?.url ?? '';
+
+  if (!resolvedUrl) {
+    throw new Error('Server mengunggah gambar tetapi tidak mengembalikan URL gambar.');
+  }
+
+  return resolvedUrl;
+}
+
 async function putCmsContentToBackend(payload: StrictCmsPayload): Promise<void> {
   const token = getAccessToken();
   if (!token) {
     throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin.');
   }
 
-  const cleanBase = API_BASE_URL.endsWith('/api/v1')
-    ? API_BASE_URL
-    : `${API_BASE_URL}/api/v1`;
-
-  const response = await fetch(`${cleanBase}/cms/content`, {
+  const response = await fetch(`${getApiBaseV1()}/cms/content`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
@@ -200,6 +252,7 @@ export const AdminCmsPage: React.FC = () => {
     content.hero.highlights.join('\n'),
   );
 
+  const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [publishing, setPublishing] = useState<boolean>(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [publishSuccess, setPublishSuccess] = useState<string | null>(null);
@@ -211,6 +264,7 @@ export const AdminCmsPage: React.FC = () => {
   }, [content]);
 
   const isAdmin = role === 'admin';
+  const isBusy = loading || uploadingImage || publishing;
 
   const strictPayload = useMemo(() => toStrictCmsPayload(draft), [draft]);
 
@@ -241,6 +295,47 @@ export const AdminCmsPage: React.FC = () => {
         [field]: value,
       },
     }));
+  }
+
+  async function handleHeroImageFileChange(
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setLocalError(null);
+    setPublishSuccess(null);
+
+    if (!isAdmin) {
+      setLocalError('Hanya peran Admin yang dapat mengunggah gambar CMS.');
+      return;
+    }
+
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      setLocalError('Format gambar tidak didukung. Gunakan JPG, PNG, atau WebP.');
+      return;
+    }
+
+    if (file.size > MAX_CMS_IMAGE_BYTES) {
+      setLocalError('Ukuran gambar melebihi batas maksimum 4 MB.');
+      return;
+    }
+
+    setUploadingImage(true);
+    try {
+      const uploadedUrl = await uploadCmsImageToBackend(file);
+      handleHeroFieldChange('imageUrl', uploadedUrl);
+      setPublishSuccess(
+        'Gambar berhasil diunggah. Periksa preview lalu klik Publikasikan untuk menyimpan ke database.',
+      );
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Gagal mengunggah gambar CMS.',
+      );
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   function handleHighlightsChange(rawText: string) {
@@ -465,7 +560,7 @@ export const AdminCmsPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={() => void refreshContent()}
-            disabled={loading || publishing}
+            disabled={isBusy}
           >
             <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
             Muat Ulang
@@ -475,7 +570,7 @@ export const AdminCmsPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={handleDiscardDraft}
-            disabled={publishing}
+            disabled={isBusy}
           >
             <RotateCcw className="size-4" />
             Reset Draf
@@ -624,18 +719,42 @@ export const AdminCmsPage: React.FC = () => {
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <label htmlFor="cms-hero-image" className="text-xs font-semibold">
-                      URL Gambar / Banner (https://... atau /...)
-                    </label>
-                    <input
-                      id="cms-hero-image"
-                      type="text"
-                      placeholder="https://... atau /images/hero.jpg"
-                      value={draft.hero.imageUrl ?? ''}
-                      onChange={(e) => handleHeroFieldChange('imageUrl', e.target.value)}
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                    />
+                  <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
+                    <div className="space-y-1">
+                      <label htmlFor="cms-hero-image-file" className="text-xs font-semibold">
+                        Upload Foto Hero / Banner (JPG, PNG, WebP — maks. 4 MB)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="cms-hero-image-file"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={!isAdmin || isBusy}
+                          onChange={(e) => void handleHeroImageFileChange(e)}
+                          className="w-full rounded-lg border bg-background px-3 py-2 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary-foreground"
+                        />
+                        {uploadingImage && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Upload className="size-3.5 animate-pulse" />
+                            Mengunggah...
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="cms-hero-image" className="text-xs font-semibold">
+                        URL Gambar / Banner (otomatis terisi setelah upload atau isi manual)
+                      </label>
+                      <input
+                        id="cms-hero-image"
+                        type="text"
+                        placeholder="https://... atau /images/hero.jpg"
+                        value={draft.hero.imageUrl ?? ''}
+                        onChange={(e) => handleHeroFieldChange('imageUrl', e.target.value)}
+                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
                   </div>
 
                   <div className="space-y-1">
@@ -1044,7 +1163,7 @@ export const AdminCmsPage: React.FC = () => {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={!isAdmin || publishing}
+                    disabled={!isAdmin || isBusy}
                     onClick={() => setConfirmPublish(true)}
                   >
                     <Send className="size-4" />
@@ -1062,11 +1181,11 @@ export const AdminCmsPage: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={handleNotPublishYet}
-                      disabled={publishing}
+                      disabled={isBusy}
                     >
                       Tidak, Kembali Edit
                     </Button>
-                    <Button type="submit" size="sm" disabled={publishing || !isAdmin}>
+                    <Button type="submit" size="sm" disabled={isBusy || !isAdmin}>
                       {publishing ? 'Menyimpan ke Database...' : 'Ya, Simpan ke Database'}
                     </Button>
                   </div>

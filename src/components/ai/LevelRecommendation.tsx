@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { predictLevel } from "@/services/ai/aiService";
-import { ApiError, type LevelRecommendation as Recommendation } from "@/types/ai";
+import { ApiError, type LevelRecommendation as Recommendation } from "@/types/ai.type";
 
 interface Props {
   onUse?: (level: string) => void;

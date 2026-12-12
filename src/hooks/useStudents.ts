@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { studentService } from "@/services/students/studentService";
-import type { Paginated, Student, StudentFilterOptions, StudentQuery } from "@/types/student";
+import type { Paginated, Student, StudentFilterOptions, StudentQuery } from "@/types/student.type";
 
 interface State {
   data: Paginated<Student> | null;

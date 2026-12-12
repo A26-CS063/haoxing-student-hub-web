@@ -10,17 +10,31 @@ import {
 
 import { authService } from "@/services/auth/authService";
 import { SESSION_KEY } from "@/services/auth/sessionStore";
-import { AuthError, type Role, type Session } from "@/types/auth";
+import { AuthError, type Role, type Session } from "@/types/auth.type";
 
 type AuthNotice = "session_expired" | null;
 
 interface AuthContextValue {
   session: Session | null;
   role: Role | null;
+  canWrite: boolean;
+  isOwner: boolean;
   notice: AuthNotice;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   clearNotice: () => void;
+}
+
+function normalizeRole(rawRole: unknown): Role | null {
+  if (!rawRole) return null;
+  const normalized = String(rawRole).trim().toLowerCase();
+  if (normalized === "owner" || normalized === "pemilik") {
+    return "owner";
+  }
+  if (normalized === "admin") {
+    return "admin";
+  }
+  return null;
 }
 
 /** Perbarui token 1 menit sebelum kedaluwarsa. */
@@ -97,17 +111,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
+  const value = useMemo<AuthContextValue>(() => {
+    const resolvedRole = normalizeRole(session?.user.role);
+    return {
       session,
-      role: session?.user.role ?? null,
+      role: resolvedRole,
+      canWrite: resolvedRole === "admin",
+      isOwner: resolvedRole === "owner",
       notice,
       login,
       logout,
       clearNotice: () => setNotice(null),
-    }),
-    [session, notice, login, logout],
-  );
+    };
+  }, [session, notice, login, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,4 +1,4 @@
-import type { Session } from "@/types/auth";
+import type { Session } from "@/types/auth.type";
 
 export const SESSION_KEY = "hsh.session";
 

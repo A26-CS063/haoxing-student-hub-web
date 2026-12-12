@@ -4,7 +4,7 @@ import {
   type FaqResult,
   type LevelRecommendation,
   type PretestScores,
-} from "@/types/ai";
+} from "@/types/ai.type";
 
 import { mockAskFaq, mockPredictLevel } from "./mockAiService";
 

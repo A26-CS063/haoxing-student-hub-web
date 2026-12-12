@@ -28,6 +28,9 @@ export const STUDY_MODE_LABEL: Record<StudyMode, string> = {
 export interface StudentEnrollmentSummary {
   enrollmentId: string;
   registrationId?: string | null;
+  studentId?: string;
+  studentCode?: string | null;
+  fullName?: string;
   classId: string;
   conflictChecked?: boolean;
   quotaVerified?: boolean;
@@ -53,6 +56,10 @@ export interface StudentEnrollmentSummary {
 
 export interface StudentAssessmentSummary {
   assessmentId: string;
+  studentId?: string;
+  studentCode?: string | null;
+  fullName?: string;
+  classId?: string | null;
   assessmentType?: string;
   requestedLevel?: string | null;
   assessmentDate?: string;

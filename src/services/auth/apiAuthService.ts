@@ -1,5 +1,5 @@
 import { SESSION_KEY } from "./sessionStore";
-import { AuthError, type Role, type Session } from "@/types/auth";
+import { AuthError, type Role, type Session } from "@/types/auth.type";
 
 type AuthUser = Session["user"];
 

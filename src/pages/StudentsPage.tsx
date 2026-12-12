@@ -6,7 +6,6 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Users,
   X,
 } from 'lucide-react';
 
@@ -20,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { useAuth } from '@/context/AuthContext';
 import { studentsService } from '@/services/students/studentsService';
 import {
   STUDENT_STATUSES,
@@ -29,7 +29,7 @@ import {
   type StudentStatus,
   type StudentStatusSummary,
   type UpdateStudentPayload,
-} from '@/types/student';
+} from '@/types/student.type';
 
 interface StudentFormState {
   fullName: string;
@@ -88,6 +88,8 @@ function parseOptionalString(raw: string): string | null {
 }
 
 export const StudentsPage: React.FC = () => {
+  const { canWrite, isOwner } = useAuth();
+
   // Tampilkan Data Siswa (Read list)
   const [students, setStudents] = useState<Student[]>([]);
   const [summaryFromApi, setSummaryFromApi] = useState<StudentStatusSummary | undefined>(
@@ -181,6 +183,7 @@ export const StudentsPage: React.FC = () => {
 
   // Aksi: Create -> Tambah Siswa
   function handleSelectCreate() {
+    if (!canWrite) return;
     setInfoMsg(null);
     setErrorMsg(null);
     setSelectedStudent(null);
@@ -190,6 +193,7 @@ export const StudentsPage: React.FC = () => {
 
   // Aksi: Update -> Edit Data Siswa
   function handleSelectUpdate(student: Student) {
+    if (!canWrite) return;
     setInfoMsg(null);
     setErrorMsg(null);
     setSelectedStudent(student);
@@ -199,6 +203,7 @@ export const StudentsPage: React.FC = () => {
 
   // Aksi: Delete -> Hapus Data Siswa
   function handleSelectDelete(student: Student) {
+    if (!canWrite) return;
     setInfoMsg(null);
     setErrorMsg(null);
     setSelectedStudent(student);
@@ -207,6 +212,7 @@ export const StudentsPage: React.FC = () => {
 
   async function handleSaveForm(e: FormEvent) {
     e.preventDefault();
+    if (!canWrite) return;
     setErrorMsg(null);
     setInfoMsg(null);
 
@@ -270,7 +276,7 @@ export const StudentsPage: React.FC = () => {
   }
 
   async function handleConfirmDelete() {
-    if (!selectedStudent) return;
+    if (!canWrite || !selectedStudent) return;
     setErrorMsg(null);
     setInfoMsg(null);
     setSubmitting(true);
@@ -295,13 +301,16 @@ export const StudentsPage: React.FC = () => {
       {/* Header: Manajemen Data Siswa */}
       <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               Manajemen Data Siswa
             </h1>
+            {isOwner && <Badge variant="outline">Mode Pantauan</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
-            Tampilkan data siswa lalu pilih aksi Read, Create, Update, atau Delete yang terhubung ke database siswa.
+            {canWrite
+              ? 'Tampilkan data siswa lalu pilih aksi Read, Create, Update, atau Delete yang terhubung ke database siswa.'
+              : 'Pantau profil, status akademik, dan riwayat kelas siswa (akses baca saja).'}
           </p>
         </div>
 
@@ -316,10 +325,12 @@ export const StudentsPage: React.FC = () => {
             <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
             Muat Ulang
           </Button>
-          <Button type="button" size="sm" onClick={handleSelectCreate}>
-            <Plus className="size-4" />
-            Create • Tambah Siswa
-          </Button>
+          {canWrite && (
+            <Button type="button" size="sm" onClick={handleSelectCreate}>
+              <Plus className="size-4" />
+              Create • Tambah Siswa
+            </Button>
+          )}
         </div>
       </div>
 
@@ -416,9 +427,9 @@ export const StudentsPage: React.FC = () => {
                 <div className="font-semibold">{selectedStudent.fullName}</div>
               </div>
               <div className="rounded-xl border p-3">
-                <div className="text-xs text-muted-foreground">Kode / ID Siswa</div>
+                <div className="text-xs text-muted-foreground">ID / Kode Siswa</div>
                 <div className="font-mono text-xs font-semibold">
-                  {selectedStudent.studentCode} ({selectedStudent.studentId})
+                  {selectedStudent.studentId || selectedStudent.id} ({selectedStudent.studentCode})
                 </div>
               </div>
               <div className="rounded-xl border p-3">
@@ -480,22 +491,24 @@ export const StudentsPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleSelectUpdate(selectedStudent)}
-              >
-                <Pencil className="size-4" />
-                Edit Data Siswa
-              </Button>
-            </div>
+            {canWrite && (
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSelectUpdate(selectedStudent)}
+                >
+                  <Pencil className="size-4" />
+                  Edit Data Siswa
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {(activeAction === 'create' || activeAction === 'update') && (
+      {canWrite && (activeAction === 'create' || activeAction === 'update') && (
         <Card className="border-primary/40">
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div>
@@ -721,7 +734,7 @@ export const StudentsPage: React.FC = () => {
         </Card>
       )}
 
-      {activeAction === 'delete' && selectedStudent && (
+      {canWrite && activeAction === 'delete' && selectedStudent && (
         <Card className="border-destructive/50">
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -763,7 +776,9 @@ export const StudentsPage: React.FC = () => {
           <div>
             <CardTitle className="text-base">Tampilkan Data Siswa</CardTitle>
             <CardDescription>
-              Pilih aksi pada baris siswa: Read (Detail), Update (Edit), atau Delete (Hapus).
+              {canWrite
+                ? 'Pilih aksi pada baris siswa: Read (Detail), Update (Edit), atau Delete (Hapus).'
+                : 'Klik Detail untuk melihat profil lengkap dan riwayat kelas siswa.'}
             </CardDescription>
           </div>
 
@@ -777,7 +792,7 @@ export const StudentsPage: React.FC = () => {
                   setPage(1);
                   setSearch(e.target.value);
                 }}
-                placeholder="Cari nama, kode, telepon..."
+                placeholder="Cari ID, kode, nama, telepon..."
                 className="rounded-lg border bg-background py-2 pr-3 pl-9 text-sm"
               />
             </div>
@@ -817,7 +832,7 @@ export const StudentsPage: React.FC = () => {
             <table className="w-full text-left text-sm">
               <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="p-3">Kode</th>
+                  <th className="p-3">ID / Kode Siswa</th>
                   <th className="p-3">Nama Siswa</th>
                   <th className="p-3">Program / Level</th>
                   <th className="p-3">Telepon</th>
@@ -841,7 +856,14 @@ export const StudentsPage: React.FC = () => {
                 ) : (
                   students.map((student) => (
                     <tr key={student.id || student.studentId} className="hover:bg-muted/20">
-                      <td className="p-3 font-mono text-xs">{student.studentCode}</td>
+                      <td className="p-3 font-mono text-xs">
+                        <div className="font-semibold text-foreground">
+                          {student.studentId || student.id || '-'}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Kode: {student.studentCode || '-'}
+                        </div>
+                      </td>
                       <td className="p-3">
                         <div className="font-medium">{student.fullName}</div>
                         {student.isArchived && (
@@ -873,25 +895,29 @@ export const StudentsPage: React.FC = () => {
                             <Eye className="size-3.5" />
                             Detail
                           </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleSelectUpdate(student)}
-                          >
-                            <Pencil className="size-3.5" />
-                            Edit
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleSelectDelete(student)}
-                            className="text-destructive hover:text-destructive"
-                          >
-                            <Trash2 className="size-3.5" />
-                            Hapus
-                          </Button>
+                          {canWrite && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleSelectUpdate(student)}
+                              >
+                                <Pencil className="size-3.5" />
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleSelectDelete(student)}
+                                className="text-destructive hover:text-destructive"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Hapus
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

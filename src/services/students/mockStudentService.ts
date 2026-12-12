@@ -3,7 +3,7 @@ import type {
   Student,
   StudentQuery,
   StudentSortField,
-} from "@/types/student";
+} from "@/types/student.type";
 
 import type { StudentService } from "./studentService";
 

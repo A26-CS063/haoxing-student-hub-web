@@ -1,4 +1,4 @@
-import type { Role } from "@/types/auth";
+import type { Role } from "@/types/auth.type";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Admin",

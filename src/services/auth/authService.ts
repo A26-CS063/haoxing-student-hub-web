@@ -1,4 +1,4 @@
-import type { Session } from "@/types/auth";
+import type { Session } from "@/types/auth.type";
 
 import { apiAuthService } from "./apiAuthService";
 import { mockAuthService } from "./mockAuthService";

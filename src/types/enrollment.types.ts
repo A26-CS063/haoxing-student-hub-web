@@ -16,6 +16,7 @@ export interface ScheduleConflictDetail {
 export interface EnrollmentCheckResult {
   eligible: boolean;
   studentId: string;
+  studentCode?: string | null;
   classId: string;
   quotaMax: number;
   enrolledCount: number;
@@ -46,6 +47,7 @@ export interface EnrollmentClassScheduleInfo {
 }
 
 export interface EnrollmentStudentInfo {
+  id?: string;
   studentId: string;
   studentCode: string | null;
   fullName: string;
@@ -57,11 +59,12 @@ export interface EnrollmentRecord {
   registrationId: string;
   itemId: string;
   studentId: string;
+  studentCode?: string | null;
   classId: string;
   conflictChecked: boolean;
   quotaVerified: boolean;
   enrolledAt: string;
-  student?: EnrollmentStudentInfo;
+  student?: EnrollmentStudentInfo | null;
   classSchedule: EnrollmentClassScheduleInfo;
 }
 
@@ -70,11 +73,13 @@ export interface EnrollmentResult {
   registrationId: string;
   itemId: string;
   studentId: string;
+  studentCode?: string | null;
   classId: string;
   conflictChecked: boolean;
   quotaVerified: boolean;
   enrolledAt: string;
   warnings: string[];
+  student?: EnrollmentStudentInfo | null;
   classSchedule: EnrollmentClassScheduleInfo;
 }
 
@@ -92,8 +97,10 @@ export interface EnrollmentListResponse {
 
 export interface EnrollmentQueryParams {
   studentId?: string;
+  studentCode?: string;
   classId?: string;
   periodId?: string;
+  search?: string;
   page?: number;
   limit?: number;
 }

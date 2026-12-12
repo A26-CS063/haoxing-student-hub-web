@@ -15,7 +15,7 @@ import {
   type StudentFilterOptions,
   type StudentQuery,
   type StudyMode,
-} from "@/types/student";
+} from "@/types/student.type";
 
 interface StudentToolbarProps {
   query: StudentQuery;

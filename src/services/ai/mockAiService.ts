@@ -1,4 +1,4 @@
-import type { FaqResult, LevelRecommendation, PretestScores } from "@/types/ai";
+import type { FaqResult, LevelRecommendation, PretestScores } from "@/types/ai.type";
 
 /**
  * JAWABAN TIRUAN untuk pengembangan frontend tanpa backend (VITE_AUTH_MODE=mock).

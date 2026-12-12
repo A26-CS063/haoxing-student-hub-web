@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,39 +11,53 @@ import {
 } from "@/components/ui/card";
 import { useAuth } from "@/context/AuthContext";
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/roles";
-import { routesForRole } from "@/routes/routeConfig";
+import {
+  NAV_GROUP_ORDER,
+  routesForRole,
+  type AppRoute,
+  type NavGroup,
+} from "@/routes/routeConfig";
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
   "/portal/siswa": "Kelola data profil, status, dan arsip siswa.",
   "/portal/pendaftaran-kelas": "Daftarkan siswa ke kelas, cek kuota & bentrok jadwal.",
+  "/portal/kelas": "Atur jadwal kelas, pengajar, ruangan, dan daftar siswa.",
   "/portal/penilaian": "Input nilai, saran level AI, dan validasi keputusan Laoshi.",
+  "/portal/program": "Kelola daftar program belajar dan jadwal sesi.",
+  "/portal/keuangan": "Pantau dan kelola transaksi serta laporan keuangan.",
+  "/portal/ulasan": "Lihat dan kelola ulasan serta testimoni siswa.",
   "/portal/asisten-ai": "Tanya FAQ program/jadwal dan cek riwayat respons AI.",
-  "/portal/kelola-website": "Edit konten landing page, pratinjau, dan publikasikan.",
-
+  "/portal/cms": "Edit konten landing page, pratinjau, dan publikasikan.",
 };
 
 export default function DashboardPage() {
   const { session, role } = useAuth();
 
-  const shortcuts = useMemo(() => {
+  const groupedSections = useMemo(() => {
     if (!role) return [];
-    return routesForRole(role).filter(
-      (r) => r.path !== "/" && r.path !== "/portal"
+
+    const shortcuts = routesForRole(role).filter(
+      (r) => r.path !== "/" && r.path !== "/portal",
+    );
+
+    const map = new Map<NavGroup, AppRoute[]>();
+    for (const item of shortcuts) {
+      const list = map.get(item.group) ?? [];
+      list.push(item);
+      map.set(item.group, list);
+    }
+
+    return NAV_GROUP_ORDER.filter((group) => (map.get(group)?.length ?? 0) > 0).map(
+      (title) => ({
+        title,
+        items: map.get(title) ?? [],
+      }),
     );
   }, [role]);
 
   if (!session || !role) return null;
 
-  const academicModules = shortcuts.filter((item) =>
-    ["siswa", "pendaftaran", "penilaian", "tindak-lanjut"].some((key) =>
-      item.path.includes(key)
-    )
-  );
-  const systemModules = shortcuts.filter(
-    (item) => !academicModules.some((m) => m.path === item.path)
-  );
-
-  const renderGrid = (items: typeof shortcuts) => (
+  const renderGrid = (items: AppRoute[]) => (
     <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
       {items.map(({ path, label, icon: Icon }) => (
         <Link
@@ -99,35 +113,17 @@ export default function DashboardPage() {
         </CardHeader>
       </Card>
 
-      {/* Kelompok 1: Akademik & Operasional Siswa */}
-      {academicModules.length > 0 && (
-        <section className="space-y-3">
+      {/* Daftar Modul per Kelompok */}
+      {groupedSections.map((section) => (
+        <section key={section.title} className="space-y-3">
           <div className="flex items-center justify-between border-b pb-2">
             <h2 className="text-sm font-semibold text-foreground">
-              Operasional Siswa & Kelas
+              {section.title}
             </h2>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {academicModules.length} modul
-            </span>
           </div>
-          {renderGrid(academicModules)}
+          {renderGrid(section.items)}
         </section>
-      )}
-
-      {/* Kelompok 2: AI, Website & Aturan */}
-      {systemModules.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between border-b pb-2">
-            <h2 className="text-sm font-semibold text-foreground">
-              AI, Konten & Aturan Sistem
-            </h2>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {systemModules.length} modul
-            </span>
-          </div>
-          {renderGrid(systemModules)}
-        </section>
-      )}
+      ))}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { STUDENT_STATUS_LABEL, type StudentStatus } from "@/types/student";
+import { STUDENT_STATUS_LABEL, type StudentStatus } from "@/types/student.type";
 
 const STYLE: Record<StudentStatus, string> = {
   aktif: "border-transparent bg-primary text-primary-foreground",

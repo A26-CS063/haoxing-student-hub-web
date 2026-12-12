@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { askFaq } from "@/services/ai/aiService";
 import { faqService } from "@/services/faq/faqService";
-import { ApiError, type FaqResult } from "@/types/ai";
+import { ApiError, type FaqResult } from "@/types/ai.type";
 import type { FaqHistoryListResponse, FaqQueryStatusType } from "@/types/faq.types";
 
 const MAX_LENGTH = 500;

@@ -8,7 +8,7 @@ import {
   type StudentSortField,
   type StudentStatus,
   type StudyMode,
-} from "@/types/student";
+} from "@/types/student.type";
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 20;

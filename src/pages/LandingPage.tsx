@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   AtSign,
   Award,
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -23,12 +24,14 @@ import { useAuth } from "@/context/AuthContext";
 import { useCms } from "@/context/CmsContext";
 import { safeImageUrl, toInstagramLink, toWaLink } from "@/lib/cms/links";
 import { cn } from "@/lib/utils";
+import { publicService } from "@/services/public/publicService";
 import type {
   BenefitIconKey,
   CmsBenefitItem,
   CmsHeroStat,
   CmsTestimonialItem,
 } from "@/types/cms.types";
+import type { PublicClassItem } from "@/types/public.types";
 
 const WA_TARGET = { target: "_blank", rel: "noopener noreferrer" } as const;
 
@@ -76,6 +79,70 @@ export default function LandingPage() {
   const { hero, programs, tutors, contact } = content;
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
+  // Jadwal kelas publik dari /api/v1/public/classes
+  const [publicClasses, setPublicClasses] = useState<PublicClassItem[]>([]);
+  const [loadingClasses, setLoadingClasses] = useState<boolean>(true);
+  const [classesError, setClassesError] = useState<string | null>(null);
+
+  // Form tanya FAQ publik ke /api/v1/public/faq
+  const [faqQuestion, setFaqQuestion] = useState<string>("");
+  const [faqName, setFaqName] = useState<string>("");
+  const [faqEmail, setFaqEmail] = useState<string>("");
+  const [submittingFaq, setSubmittingFaq] = useState<boolean>(false);
+  const [faqSuccess, setFaqSuccess] = useState<string | null>(null);
+  const [faqError, setFaqError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingClasses(true);
+    setClassesError(null);
+
+    publicService
+      .getClasses({ page: 1, limit: 12 })
+      .then((res) => {
+        if (!active) return;
+        setPublicClasses(res.classes ?? []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setClassesError(
+          err instanceof Error ? err.message : "Gagal memuat jadwal kelas publik",
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingClasses(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleFaqSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!faqQuestion.trim()) return;
+
+    setSubmittingFaq(true);
+    setFaqSuccess(null);
+    setFaqError(null);
+
+    try {
+      await publicService.askFaq({
+        question: faqQuestion.trim(),
+        ...(faqName.trim() ? { name: faqName.trim() } : {}),
+        ...(faqEmail.trim() ? { email: faqEmail.trim() } : {}),
+      });
+      setFaqQuestion("");
+      setFaqSuccess("Pertanyaan Anda berhasil dikirim ke tim Haoxing.");
+    } catch (err) {
+      setFaqError(
+        err instanceof Error ? err.message : "Gagal mengirim pertanyaan FAQ",
+      );
+    } finally {
+      setSubmittingFaq(false);
+    }
+  };
+
   const waLink = toWaLink(contact.whatsapp ?? "");
   const igLink = toInstagramLink(contact.instagram ?? "");
   const heroImage = safeImageUrl(hero.imageUrl);
@@ -122,6 +189,9 @@ export default function LandingPage() {
             </a>
             <a href="#program" className="underline-offset-4 hover:underline">
               Program
+            </a>
+            <a href="#jadwal" className="underline-offset-4 hover:underline">
+              Jadwal
             </a>
             <a href="#tutor" className="underline-offset-4 hover:underline">
               Laoshi
@@ -395,6 +465,91 @@ export default function LandingPage() {
           </section>
         )}
 
+        {/* Jadwal Kelas Aktif (Public API) */}
+        <section id="jadwal" className="scroll-mt-20 border-t bg-brand-beige/20">
+          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-primary/70">
+                  <CalendarClock className="size-3.5" aria-hidden="true" />
+                  Jadwal Aktif
+                </span>
+                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
+                  Jadwal Kelas Tersedia
+                </h2>
+              </div>
+              <p className="max-w-md text-sm text-muted-foreground">
+                Informasi jam belajar, pengajar, dan ketersediaan kuota kelas yang sedang dibuka.
+              </p>
+            </div>
+
+            {classesError && (
+              <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+                {classesError}
+              </div>
+            )}
+
+            <div className="mt-8 overflow-x-auto rounded-3xl border bg-card shadow-sm">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Program & Kelompok</th>
+                    <th className="px-4 py-3">Periode</th>
+                    <th className="px-4 py-3">Jam</th>
+                    <th className="px-4 py-3">Laoshi</th>
+                    <th className="px-4 py-3">Kuota</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {loadingClasses ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
+                        Memuat jadwal kelas...
+                      </td>
+                    </tr>
+                  ) : publicClasses.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
+                        Belum ada jadwal kelas aktif untuk ditampilkan.
+                      </td>
+                    </tr>
+                  ) : (
+                    publicClasses.map((cls) => (
+                      <tr key={cls.classId} className="hover:bg-muted/20">
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-primary">
+                            {cls.program.programName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {cls.groupName} · {cls.program.levelCode}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{cls.period.month}</td>
+                        <td className="px-4 py-3 tabular-nums text-foreground">
+                          {cls.startTime} – {cls.endTime}
+                        </td>
+                        <td className="px-4 py-3 text-foreground">{cls.teacher.name}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={cn(
+                              "inline-block rounded-full px-3 py-0.5 text-xs font-bold",
+                              cls.isFull
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-emerald-100 text-emerald-800",
+                            )}
+                          >
+                            {cls.isFull ? "Penuh" : `Sisa ${cls.remainingQuota}`}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         {/* Peluang Belajar Bahasa Mandarin */}
         {(opportunity.badge || opportunity.title || opportunity.description || opportunity.ctaLabel) && (
           <section className="border-t bg-brand-peach/25">
@@ -587,6 +742,53 @@ export default function LandingPage() {
                 );
               })}
             </div>
+
+            {/* Form Kirim Pertanyaan FAQ Publik */}
+            <form
+              onSubmit={(e) => void handleFaqSubmit(e)}
+              className="mt-8 space-y-3 rounded-3xl border bg-card p-6 shadow-sm"
+            >
+              <p className="font-heading text-base font-semibold text-primary">
+                Ajukan Pertanyaan Baru
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={faqName}
+                  onChange={(e) => setFaqName(e.target.value)}
+                  placeholder="Nama (opsional)"
+                  className="rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
+                />
+                <input
+                  type="email"
+                  value={faqEmail}
+                  onChange={(e) => setFaqEmail(e.target.value)}
+                  placeholder="Email (opsional)"
+                  className="rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
+                />
+              </div>
+              <textarea
+                required
+                rows={2}
+                value={faqQuestion}
+                onChange={(e) => setFaqQuestion(e.target.value)}
+                placeholder="Tulis pertanyaan Anda terkait kelas atau pendaftaran..."
+                className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
+              />
+              {faqError && (
+                <p className="text-xs font-medium text-destructive">{faqError}</p>
+              )}
+              {faqSuccess && (
+                <p className="text-xs font-medium text-emerald-700">{faqSuccess}</p>
+              )}
+              <Button
+                type="submit"
+                disabled={submittingFaq}
+                className="rounded-full px-6 font-bold"
+              >
+                {submittingFaq ? "Mengirim..." : "Kirim Pertanyaan"}
+              </Button>
+            </form>
           </div>
         </section>
 

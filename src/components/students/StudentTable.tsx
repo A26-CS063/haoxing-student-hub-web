@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/table";
 import { formatDate, formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { STUDY_MODE_LABEL, type Student, type StudentQuery, type StudentSortField } from "@/types/student";
+import { STUDY_MODE_LABEL, type Student, type StudentQuery, type StudentSortField } from "@/types/student.type";
 
 interface Column {
   label: string;

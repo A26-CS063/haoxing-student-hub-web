@@ -1,4 +1,4 @@
-import { AuthError, type AuthUser, type Session } from "@/types/auth";
+import { AuthError, type AuthUser, type Session } from "@/types/auth.type";
 
 import type { AuthService } from "./authService";
 import { clearSession, readSession, writeSession } from "./sessionStore";
