@@ -1,22 +1,21 @@
-import type { Session } from "@/types/auth.type";
+import type { Session } from '@/types/auth.type';
 
-export const SESSION_KEY = "hsh.session";
+export const SESSION_KEY = 'hsh.session';
 
 function isSession(value: unknown): value is Session {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== 'object') return false;
   const s = value as Partial<Session>;
   return (
-    typeof s.accessToken === "string" &&
-    typeof s.expiresAt === "number" &&
+    typeof s.accessToken === 'string' &&
+    typeof s.expiresAt === 'number' &&
     !!s.user &&
-    typeof s.user.id === "string" &&
-    typeof s.user.email === "string" &&
-    typeof s.user.fullName === "string" &&
-    (s.user.role === "admin" || s.user.role === "owner")
+    typeof s.user.id === 'string' &&
+    typeof s.user.email === 'string' &&
+    typeof s.user.fullName === 'string' &&
+    (s.user.role === 'admin' || s.user.role === 'owner')
   );
 }
 
-/** Membaca sesi tersimpan. Mengembalikan null jika tidak ada, rusak, atau sudah kedaluwarsa. */
 export function readSession(): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
@@ -27,7 +26,8 @@ export function readSession(): Session | null {
       return null;
     }
     return parsed;
-  } catch {
+  } catch {}
+  {
     return null;
   }
 }
@@ -35,15 +35,11 @@ export function readSession(): Session | null {
 export function writeSession(session: Session) {
   try {
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    /* penyimpanan tidak tersedia: sesi hanya hidup di memori */
-  }
+  } catch {}
 }
 
 export function clearSession() {
   try {
     localStorage.removeItem(SESSION_KEY);
-  } catch {
-    /* abaikan */
-  }
+  } catch {}
 }

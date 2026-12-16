@@ -1,22 +1,16 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
-/*
-  Panduan desain Haoxing Mandarin Center
-  Warna : maroon #54131E, krem #FFF9F2, beige #DCD4C0, peach #FFB992, arang #282828
-  Huruf : Outfit (judul, Semibold/Medium) dan Nunito Sans (isi, Bold/Regular)
-*/
+@custom-variant dark (&:is(.dark *));
 
 :root {
   --radius: 0.5rem;
 
-  /* warna merek (sesuai panduan) */
   --brand-maroon: #54131e;
   --brand-cream: #fff9f2;
   --brand-beige: #dcd4c0;
   --brand-peach: #ffb992;
   --brand-ink: #282828;
 
-  /* token shadcn */
   --background: var(--brand-cream);
   --foreground: var(--brand-ink);
   --card: #fffcf7;
@@ -37,9 +31,30 @@
   --ring: var(--brand-maroon);
 }
 
+.dark {
+  --background: #09090b;
+  --foreground: #fafaf9;
+  --card: #121215;
+  --card-foreground: #fafaf9;
+  --popover: #121215;
+  --popover-foreground: #fafaf9;
+  --primary: #c83e4d;
+  --primary-foreground: #fff9f2;
+  --secondary: #27272a;
+  --secondary-foreground: #fafaf9;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #2d161b;
+  --accent-foreground: #ffb992;
+  --destructive: #ef4444;
+  --border: rgb(255 255 255 / 0.12);
+  --input: rgb(255 255 255 / 0.18);
+  --ring: #c83e4d;
+}
+
 @theme inline {
-  --font-sans: "Nunito Sans Variable", "Nunito Sans", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Outfit Variable", "Outfit", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Nunito Sans Variable', 'Nunito Sans', 'Noto Sans SC', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Outfit Variable', 'Outfit', 'Noto Sans SC', ui-sans-serif, system-ui, sans-serif;
 
   --color-brand-maroon: var(--brand-maroon);
   --color-brand-cream: var(--brand-cream);
@@ -76,12 +91,29 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background text-foreground font-sans antialiased;
   }
   h1,
   h2,
   h3,
   h4 {
     font-family: var(--font-heading);
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--primary) 55%, transparent);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--primary) 85%, transparent);
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }

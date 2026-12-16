@@ -1,359 +1,350 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { assessmentsService } from '../services/assessments/assessmentsService';
-import {
-  AiPredictionResult,
-  AssessmentListResponse,
-  AssessmentResponse,
-  AssessmentTypeValue,
-} from '../types/assessment.types';
-import { RubricAssessmentForm } from '../components/assessments/RubricAssessmentForm';
+import React, { useMemo, useState } from 'react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 
-const INITIAL_LIST: AssessmentListResponse = {
-  assessments: [],
-  summary: { total: 0, validatedCount: 0, pendingValidationCount: 0 },
-  pagination: { total: 0, page: 1, limit: 20, totalPages: 1 },
-};
+import { RubricAssessmentForm } from '@/components/assessments/RubricAssessmentForm';
+import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
+import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
+import { Pagination } from '@/components/portal/Pagination';
+import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
+import { StatusBadge } from '@/components/portal/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
+import { useAssessmentMutations, useAssessmentsListQuery } from '@/hooks/queries/useAssessmentsQueries';
+import { getErrorMessage } from '@/lib/api/apiError';
+import type { AiPredictionResult, AssessmentResponse, AssessmentTypeValue } from '@/types/assessment.types';
 
 type ActiveSection = 'list' | 'rubric';
 
 export const AssessmentsPage: React.FC = () => {
+  const { canWrite, isOwner } = useAuth();
   const [activeSection, setActiveSection] = useState<ActiveSection>('list');
-
-  const [data, setData] = useState<AssessmentListResponse>(INITIAL_LIST);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiPreview, setAiPreview] = useState<AiPredictionResult | null>(null);
+  const [deletingAssessment, setDeletingAssessment] = useState<AssessmentResponse | null>(null);
 
-  const [search, setSearch] = useState<string>('');
+  const [search, setSearch] = useState('');
   const [assessmentType, setAssessmentType] = useState<AssessmentTypeValue | ''>('');
   const [isValidated, setIsValidated] = useState<'true' | 'false' | ''>('');
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState(1);
 
-  const fetchAssessments = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await assessmentsService.getAll({
-        search,
-        assessmentType,
-        isValidated,
-        page,
-        limit: 20,
-      });
-      setData(res);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat data penilaian');
-    } finally {
-      setLoading(false);
-    }
-  }, [search, assessmentType, isValidated, page]);
+  const queryParams = useMemo(
+    () => ({
+      search: search.trim() || undefined,
+      assessmentType: assessmentType || undefined,
+      isValidated: isValidated || undefined,
+      page,
+      limit: 20,
+    }),
+    [search, assessmentType, isValidated, page],
+  );
 
-  useEffect(() => {
-    void fetchAssessments();
-  }, [fetchAssessments]);
+  const { data, isLoading, isFetching, isError, error, refetch } = useAssessmentsListQuery(queryParams);
+  const { updateAssessment, deleteAssessment, predictLevel } = useAssessmentMutations();
 
-  const handleToggleValidation = async (item: AssessmentResponse) => {
-    setErrorMsg(null);
-    try {
-      const nextValidated = !item.isValidated;
-      await assessmentsService.update(item.assessmentId, {
-        isValidated: nextValidated,
-        finalLaoshiLevel: nextValidated
-          ? item.finalLaoshiLevel || item.modelSuggestedLevel || item.requestedLevel
-          : item.finalLaoshiLevel,
-      });
-      await fetchAssessments();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal memperbarui status validasi');
-    }
+  const assessments = data?.assessments ?? [];
+  const summary = data?.summary ?? {
+    total: 0,
+    validatedCount: 0,
+    pendingValidationCount: 0,
+  };
+  const pagination = data?.pagination ?? {
+    total: 0,
+    page: 1,
+    limit: 20,
+    totalPages: 1,
   };
 
-  const handleDelete = async (assessmentId: string) => {
-    setErrorMsg(null);
-    try {
-      await assessmentsService.delete(assessmentId);
-      await fetchAssessments();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menghapus data penilaian');
-    }
+  const handleToggleValidation = async (item: AssessmentResponse) => {
+    await updateAssessment.mutateAsync({
+      id: item.assessmentId,
+      payload: {
+        isValidated: !item.isValidated,
+      },
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingAssessment) return;
+    await deleteAssessment.mutateAsync(deletingAssessment.assessmentId);
+    setDeletingAssessment(null);
   };
 
   const handleQuickPredictSample = async () => {
-    setErrorMsg(null);
-    try {
-      const prediction = await assessmentsService.predictLevel({
-        requestedLevel: 'Shuo 2',
-        pronunciationScore: 80,
-        fluencyScore: 75,
-        grammarScore: 78,
-        vocabScore: 82,
-        toneScore: 76,
-        communicationScore: 80,
-      });
-      setAiPreview(prediction);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal memanggil prediksi AI');
-    }
+    const res = await predictLevel.mutateAsync({
+      requestedLevel: 'Shuo 3',
+      pronunciationScore: 78,
+      fluencyScore: 75,
+      grammarScore: 72,
+      vocabScore: 80,
+      toneScore: 74,
+      communicationScore: 79,
+    });
+    setAiPreview(res);
   };
 
-  return (
-    <div className="mx-auto w-full max-w-7xl space-y-6">
-      {/* Header & Navigasi Bagian */}
-      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Penilaian &amp; Rekomendasi Level
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Pre-test wawancara, nilai akhir kelas, saran level AI, dan keputusan validasi Laoshi.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveSection('list')}
-            className={`h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
-              activeSection === 'list'
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'bg-background hover:bg-muted/50'
-            }`}
-          >
-            Daftar Penilaian ({data.summary.total})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSection('rubric')}
-            className={`h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
-              activeSection === 'rubric'
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'bg-background hover:bg-muted/50'
-            }`}
-          >
-            Rubrik Poin &amp; Saran AI
-          </button>
-        </div>
-      </div>
-
-      {/* Ringkasan */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="flex h-full flex-col justify-between rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Total Penilaian</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums">{data.summary.total}</div>
-        </div>
-        <div className="flex h-full flex-col justify-between rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Tervalidasi Laoshi</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums">{data.summary.validatedCount}</div>
-        </div>
-        <div className="flex h-full flex-col justify-between rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Menunggu Validasi</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums">
-            {data.summary.pendingValidationCount}
+  const assessmentColumns = useMemo<DataTableColumn<AssessmentResponse>[]>(
+    () => [
+      {
+        key: 'id',
+        header: 'ID',
+        skeletonWidthClass: 'w-20',
+        render: (row) => <span className="text-muted-foreground font-mono text-xs">{row.assessmentId}</span>,
+      },
+      {
+        key: 'student',
+        header: 'Siswa',
+        skeletonWidthClass: 'w-36',
+        render: (row) => (
+          <div>
+            <div className="text-foreground font-medium">{row.studentName ?? row.studentId}</div>
+            {row.studentCode && <div className="text-muted-foreground font-mono text-[11px]">{row.studentCode}</div>}
           </div>
-        </div>
-      </div>
+        ),
+      },
+      {
+        key: 'type',
+        header: 'Jenis',
+        skeletonWidthClass: 'w-28',
+        render: (row) => (
+          <StatusBadge tone="info" dot={false}>
+            {row.assessmentType === 'pretest_wawancara' ? 'Pre-test' : 'Nilai Akhir'}
+          </StatusBadge>
+        ),
+      },
+      {
+        key: 'requested',
+        header: 'Diminta',
+        skeletonWidthClass: 'w-16',
+        render: (row) => <span className="font-mono text-xs">{row.requestedLevel}</span>,
+      },
+      {
+        key: 'score',
+        header: 'Skor Total',
+        align: 'right',
+        skeletonWidthClass: 'w-14',
+        render: (row) => <span className="font-heading font-medium tabular-nums">{row.totalScore}</span>,
+      },
+      {
+        key: 'ai',
+        header: 'Saran AI',
+        skeletonWidthClass: 'w-20',
+        render: (row) => (
+          <span className="text-muted-foreground font-mono text-xs">{row.modelSuggestedLevel ?? '-'}</span>
+        ),
+      },
+      {
+        key: 'laoshi',
+        header: 'Final Laoshi',
+        skeletonWidthClass: 'w-20',
+        render: (row) => <span className="font-mono text-xs font-medium">{row.finalLaoshiLevel ?? '-'}</span>,
+      },
+      {
+        key: 'validated',
+        header: 'Validasi',
+        skeletonWidthClass: 'w-24',
+        render: (row) => (
+          <StatusBadge tone={row.isValidated ? 'success' : 'warning'}>
+            {row.isValidated ? 'Tervalidasi' : 'Belum'}
+          </StatusBadge>
+        ),
+      },
+      ...(canWrite
+        ? [
+            {
+              key: 'actions',
+              header: 'Aksi',
+              align: 'right' as const,
+              skeletonWidthClass: 'w-28',
+              render: (row: AssessmentResponse) => (
+                <div className="inline-flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-lg px-2.5 text-xs"
+                    disabled={updateAssessment.isPending}
+                    onClick={() => void handleToggleValidation(row)}
+                  >
+                    {row.isValidated ? 'Batalkan' : 'Validasi'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive hover:text-destructive size-8 rounded-lg"
+                    onClick={() => setDeletingAssessment(row)}
+                    title="Hapus Penilaian"
+                    aria-label="Hapus Penilaian"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [canWrite, updateAssessment.isPending],
+  );
 
-      {errorMsg && (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm font-medium text-destructive">
-          {errorMsg}
-        </div>
-      )}
+  return (
+    <div className="w-full space-y-6">
+      <PortalPageHeader
+        tag="Akademik & Siswa"
+        title="Penilaian & Rekomendasi Level"
+        badge={isOwner ? 'Mode Pantauan' : undefined}
+        description="Pre-test wawancara, nilai akhir kelas, saran level AI, dan keputusan validasi Laoshi."
+        stats={[
+          {
+            label: 'Total Penilaian',
+            value: summary.total,
+          },
+          {
+            label: 'Tervalidasi Laoshi',
+            value: summary.validatedCount,
+            tone: 'success',
+          },
+          {
+            label: 'Menunggu Validasi',
+            value: summary.pendingValidationCount,
+            tone: summary.pendingValidationCount > 0 ? 'warning' : 'default',
+          },
+        ]}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant={activeSection === 'list' ? 'default' : 'outline'}
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              onClick={() => setActiveSection('list')}
+            >
+              Daftar Penilaian ({summary.total})
+            </Button>
+            {canWrite && (
+              <Button
+                type="button"
+                variant={activeSection === 'rubric' ? 'default' : 'outline'}
+                size="sm"
+                className="h-9 rounded-lg px-3.5"
+                onClick={() => setActiveSection('rubric')}
+              >
+                Rubrik Poin &amp; Saran AI
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* BAGIAN 1: DAFTAR & VALIDASI PENILAIAN */}
       {activeSection === 'list' && (
         <div className="space-y-5">
-          <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs xl:flex-row xl:items-center xl:justify-between">
-            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setPage(1);
-                  setSearch(e.target.value);
-                }}
-                placeholder="Cari nama siswa, kode, level..."
-                className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
-              />
-              <select
-                value={assessmentType}
-                onChange={(e) => {
-                  setPage(1);
-                  setAssessmentType(e.target.value as AssessmentTypeValue | '');
-                }}
-                className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
-              >
-                <option value="">Semua Jenis</option>
-                <option value="pretest_wawancara">Pre-test Wawancara</option>
-                <option value="nilai_akhir_kelas">Nilai Akhir Kelas</option>
-              </select>
-              <select
-                value={isValidated}
-                onChange={(e) => {
-                  setPage(1);
-                  setIsValidated(e.target.value as 'true' | 'false' | '');
-                }}
-                className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
-              >
-                <option value="">Semua Status Validasi</option>
-                <option value="true">Tervalidasi</option>
-                <option value="false">Belum Validasi</option>
-              </select>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleQuickPredictSample()}
-                className="h-10 rounded-lg border bg-background px-3.5 text-sm font-medium hover:bg-muted/50"
-              >
-                Uji Prediksi AI (Sample)
-              </button>
-              <button
-                type="button"
-                onClick={() => void fetchAssessments()}
-                className="h-10 rounded-lg border bg-background px-3.5 text-sm font-medium hover:bg-muted/50"
-              >
-                Muat Ulang
-              </button>
-            </div>
-          </div>
-
           {aiPreview && (
-            <div className="space-y-1 rounded-xl border bg-muted/40 p-4 text-sm">
+            <div className="bg-muted/40 space-y-1 rounded-xl border p-4 text-sm">
               <div className="font-semibold">
-                Hasil Prediksi ({aiPreview.track.toUpperCase()}): {aiPreview.modelSuggestedLevel}{' '}
-                (Skor: {aiPreview.totalScore})
+                Hasil Prediksi ({aiPreview.track.toUpperCase()}
+                ): {aiPreview.modelSuggestedLevel} (Skor: {aiPreview.totalScore})
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-muted-foreground text-xs">
                 Status: {aiPreview.aiStatus} — {aiPreview.aiMessage}
               </div>
             </div>
           )}
 
-          {/* Tabel */}
-          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="whitespace-nowrap px-3.5 py-3">ID</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Siswa</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Jenis</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Diminta</th>
-                  <th className="whitespace-nowrap px-3.5 py-3 text-right">Skor Total</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Saran AI</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Final Laoshi</th>
-                  <th className="whitespace-nowrap px-3.5 py-3">Validasi</th>
-                  <th className="whitespace-nowrap px-3.5 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loading ? (
-                  <tr>
-                    <td colSpan={9} className="p-6 text-center text-muted-foreground">
-                      Memuat data...
-                    </td>
-                  </tr>
-                ) : data.assessments.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="p-6 text-center text-muted-foreground">
-                      Belum ada data penilaian.
-                    </td>
-                  </tr>
-                ) : (
-                  data.assessments.map((row) => (
-                    <tr key={row.assessmentId} className="align-middle hover:bg-muted/20">
-                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-xs">
-                        {row.assessmentId}
-                      </td>
-                      <td className="px-3.5 py-3">
-                        <div className="font-medium">{row.studentName ?? row.studentId}</div>
-                        {row.studentCode && (
-                          <div className="text-xs text-muted-foreground">{row.studentCode}</div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3">{row.assessmentType}</td>
-                      <td className="whitespace-nowrap px-3.5 py-3">{row.requestedLevel}</td>
-                      <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold tabular-nums">
-                        {row.totalScore}
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3">
-                        {row.modelSuggestedLevel ?? '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3">
-                        {row.finalLaoshiLevel ?? '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            row.isValidated
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {row.isValidated ? 'Tervalidasi' : 'Belum'}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleValidation(row)}
-                            className="rounded-lg border px-2.5 py-1 text-xs font-medium hover:bg-muted/50"
-                          >
-                            {row.isValidated ? 'Batalkan' : 'Validasi'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(row.assessmentId)}
-                            className="rounded-lg border px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
-                          >
-                            Hapus
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={assessmentColumns}
+            data={assessments}
+            getRowKey={(row) => row.assessmentId}
+            isLoading={isLoading}
+            isFetching={isFetching}
+            isError={isError}
+            errorMessage={isError ? getErrorMessage(error, 'Gagal memuat data penilaian.') : null}
+            onRetry={() => void refetch()}
+            emptyMessage="Belum ada data penilaian."
+            toolbar={
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => {
+                      setPage(1);
+                      setSearch(e.target.value);
+                    }}
+                    placeholder="Cari nama siswa, kode, level..."
+                    className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
+                  />
+                  <select
+                    value={assessmentType}
+                    onChange={(e) => {
+                      setPage(1);
+                      setAssessmentType(e.target.value as AssessmentTypeValue | '');
+                    }}
+                    className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
+                  >
+                    <option value="">Semua Jenis</option>
+                    <option value="pretest_wawancara">Pre-test Wawancara</option>
+                    <option value="nilai_akhir_kelas">Nilai Akhir Kelas</option>
+                  </select>
+                  <select
+                    value={isValidated}
+                    onChange={(e) => {
+                      setPage(1);
+                      setIsValidated(e.target.value as 'true' | 'false' | '');
+                    }}
+                    className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
+                  >
+                    <option value="">Semua Status Validasi</option>
+                    <option value="true">Tervalidasi</option>
+                    <option value="false">Belum Validasi</option>
+                  </select>
+                </div>
 
-          {/* Pagination */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-            <span>
-              Halaman {data.pagination.page} dari {data.pagination.totalPages} ({data.pagination.total}{' '}
-              data)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
-              >
-                Sebelumnya
-              </button>
-              <button
-                type="button"
-                disabled={page >= data.pagination.totalPages}
-                onClick={() => setPage((p) => Math.min(data.pagination.totalPages, p + 1))}
-                className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
-              >
-                Berikutnya
-              </button>
-            </div>
-          </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-lg px-3.5"
+                    onClick={() => void refetch()}
+                    disabled={isFetching}
+                  >
+                    <RefreshCw className={isFetching ? 'size-4 animate-spin' : 'size-4'} />
+                    Muat Ulang
+                  </Button>
+                </div>
+              </div>
+            }
+            footer={
+              <Pagination
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                totalItems={pagination.total}
+                itemLabel="penilaian"
+                onPageChange={setPage}
+                disabled={isLoading}
+              />
+            }
+          />
         </div>
       )}
 
-      {/* BAGIAN 2: RUBRIK POIN & SARAN AI (KEPUTUSAN DI LAOSHI) */}
-      {activeSection === 'rubric' && (
+      {activeSection === 'rubric' && canWrite && (
         <RubricAssessmentForm
-          onSaveAssessment={async () => {
-            await fetchAssessments();
+          onSaveAssessment={() => {
+            setPage(1);
+            setActiveSection('list');
+            void refetch();
           }}
         />
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deletingAssessment)}
+        onOpenChange={(open) => !open && setDeletingAssessment(null)}
+        title="Hapus Data Penilaian"
+        description={`Yakin ingin menghapus penilaian untuk ${deletingAssessment?.studentName ?? deletingAssessment?.studentId ?? ''}?`}
+        isDeleting={deleteAssessment.isPending}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 };

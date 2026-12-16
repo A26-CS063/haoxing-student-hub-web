@@ -7,18 +7,26 @@ export type PublicProgramItem = ProgramResponse;
 export type PublicClassesQueryParams = ClassQueryParams;
 export type PublicClassItem = ClassScheduleSummary;
 
-export interface PublicFaqAskPayload {
-  question: string;
-  studentId?: string;
-  email?: string;
-  name?: string;
-}
+export type PublicFaqAskPayload =
+  | {
+      pertanyaan: string;
+      question?: string;
+    }
+  | {
+      pertanyaan?: string;
+      question: string;
+    };
 
 export interface PublicFaqAskResponse {
   faqId?: string;
-  question: string;
+  pertanyaan?: string;
+  jawaban?: string;
+  question?: string;
   answer?: string | null;
+  sumber?: string[];
+  mode?: string | null;
   status?: string;
+  responseTimeMs?: number;
   createdAt?: string;
 }
 

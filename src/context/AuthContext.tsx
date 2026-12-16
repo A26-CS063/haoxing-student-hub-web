@@ -1,18 +1,10 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { authService } from "@/services/auth/authService";
-import { SESSION_KEY } from "@/services/auth/sessionStore";
-import { AuthError, type Role, type Session } from "@/types/auth.type";
+import { authService } from '@/services/auth/authService';
+import { SESSION_KEY } from '@/services/auth/sessionStore';
+import { AuthError, type Role, type Session } from '@/types/auth.type';
 
-type AuthNotice = "session_expired" | null;
+type AuthNotice = 'session_expired' | null;
 
 interface AuthContextValue {
   session: Session | null;
@@ -28,18 +20,17 @@ interface AuthContextValue {
 function normalizeRole(rawRole: unknown): Role | null {
   if (!rawRole) return null;
   const normalized = String(rawRole).trim().toLowerCase();
-  if (normalized === "owner" || normalized === "pemilik") {
-    return "owner";
+  if (normalized === 'owner' || normalized === 'pemilik') {
+    return 'owner';
   }
-  if (normalized === "admin") {
-    return "admin";
+  if (normalized === 'admin') {
+    return 'admin';
   }
   return null;
 }
 
-/** Perbarui token 1 menit sebelum kedaluwarsa. */
 const REFRESH_LEAD_MS = 60_000;
-/** Jeda sebelum mencoba lagi bila gangguan sementara (jaringan atau server). */
+
 const RETRY_MS = 30_000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -59,7 +50,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
-  // Menjaga sesi (FR-01): memperbarui token sebelum habis, atau keluar otomatis bila gagal.
   useEffect(() => {
     if (!session) return;
 
@@ -70,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const expire = () => {
       void authService.logout();
       setSession(null);
-      setNotice("session_expired");
+      setNotice('session_expired');
     };
 
     const attempt = async () => {
@@ -78,13 +68,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!canRefresh) return expire();
       try {
         const next = await authService.refresh?.(session);
-        // Sesi baru memicu efek ini berjalan ulang dan menjadwalkan pembaruan berikutnya.
+
         if (!cancelled && next) setSession(next);
       } catch (err) {
         if (cancelled) return;
         const temporary =
           err instanceof AuthError &&
-          (err.code === "network" || err.code === "server_error" || err.code === "rate_limited");
+          (err.code === 'network' || err.code === 'server_error' || err.code === 'rate_limited');
         if (temporary && Date.now() < session.expiresAt) {
           timer = setTimeout(attempt, RETRY_MS);
         } else {
@@ -102,13 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
-  // Logout/login di tab lain ikut tersinkron.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === SESSION_KEY) setSession(authService.restore());
     };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {
@@ -116,8 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       session,
       role: resolvedRole,
-      canWrite: resolvedRole === "admin",
-      isOwner: resolvedRole === "owner",
+      canWrite: resolvedRole === 'admin',
+      isOwner: resolvedRole === 'owner',
       notice,
       login,
       logout,
@@ -130,6 +119,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth harus dipakai di dalam <AuthProvider>");
+  if (!ctx) throw new Error('useAuth harus dipakai di dalam <AuthProvider>');
   return ctx;
 }

@@ -82,6 +82,19 @@ export interface PredictShuoPayload extends RubricScoresPayload {
   requestedLevel: string | number;
 }
 
+export interface RubricIndonesianScoresPayload {
+  pelafalan: number;
+  kelancaran: number;
+  tata_bahasa: number;
+  kosakata: number;
+  nada: number;
+  komunikasi: number;
+}
+
+export interface PredictLevelPayload extends RubricIndonesianScoresPayload {
+  level_diminta: number;
+}
+
 export interface NewStudentOnboardingPayload {
   fullName: string;
   phone: string;
@@ -99,7 +112,7 @@ export interface CreateAssessmentPayload extends RubricScoresPayload {
   track?: AssessmentTrack;
   requestedLevel?: string | number;
   evaluatorId?: string;
-  assessmentDate?: string; // YYYY-MM-DD
+  assessmentDate?: string;
   totalScore?: number;
   modelSuggestedLevel?: string | null;
   confidenceScore?: number | null;
@@ -113,7 +126,7 @@ export interface UpdateAssessmentPayload extends Partial<RubricScoresPayload> {
   track?: AssessmentTrack;
   requestedLevel?: string | number;
   evaluatorId?: string | null;
-  assessmentDate?: string; // YYYY-MM-DD
+  assessmentDate?: string;
   totalScore?: number;
   modelSuggestedLevel?: string | null;
   confidenceScore?: number | null;

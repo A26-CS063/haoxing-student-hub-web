@@ -1,37 +1,45 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Download, Edit3, Eye, Plus, Printer, RefreshCw, Trash2, XCircle } from 'lucide-react';
+import { toast } from 'sonner';
+
 import {
-  CheckCircle2,
-  Download,
-  Edit3,
-  Eye,
-  Plus,
-  Printer,
-  RefreshCw,
-  Trash2,
-  X,
-  XCircle,
-} from 'lucide-react';
+  LedgerFormDialog,
+  PaymentDetailDialog,
+  PaymentFormDialog,
+  RefundFormDialog,
+} from '@/components/finance/FinanceDialogs';
+import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
+import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
+import { Pagination } from '@/components/portal/Pagination';
+import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
+import { StatusBadge } from '@/components/portal/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/AuthContext';
+import {
+  useFinanceLedgerQuery,
+  useFinanceMutations,
+  useFinancePaymentDetailQuery,
+  useFinancePaymentsQuery,
+  useFinanceRefundsQuery,
+  useFinanceSummaryQuery,
+} from '@/hooks/queries/useFinanceQueries';
+import { getErrorMessage } from '@/lib/api/apiError';
+import type { LedgerFormValues, PaymentFormValues, RefundFormValues } from '@/schemas/finance.schema';
 import { financeService } from '@/services/finance/finance.service';
 import {
-  CreateLedgerPayload,
-  CreatePaymentPayload,
-  CreateRefundPayload,
-  FinanceMonthlySummaryResponse,
   LEDGER_CATEGORY_LABELS,
-  LedgerCategoryType,
-  LedgerListResponse,
-  LedgerResponse,
   PAYMENT_KIND_LABELS,
   PAYMENT_METHOD_LABELS,
-  PaymentDetailResponse,
-  PaymentKindType,
-  PaymentListResponse,
-  PaymentMethodType,
-  RefundListResponse,
-  RefundResponse,
   TRANSACTION_TYPE_LABELS,
-  TransactionTypeValue,
+  type LedgerCategoryType,
+  type LedgerResponse,
+  type PaymentKindType,
+  type PaymentMethodType,
+  type PaymentResponse,
+  type RefundResponse,
+  type TransactionTypeValue,
 } from '@/types/finance.types';
 
 type FinanceTab = 'overview' | 'ledger' | 'payments' | 'refunds';
@@ -46,374 +54,106 @@ function formatRupiah(value: string | number | null | undefined): string {
   }).format(numeric);
 }
 
-function getCurrentMonth(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
-}
-
 export const FinancePage: React.FC = () => {
   const { canWrite, isOwner } = useAuth();
-
   const [activeTab, setActiveTab] = useState<FinanceTab>('overview');
-  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonth());
-  const [globalError, setGlobalError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState('');
 
-  // Overview / Summary state
-  const [summary, setSummary] = useState<FinanceMonthlySummaryResponse | null>(null);
-  const [loadingSummary, setLoadingSummary] = useState(false);
-
-  // Ledger state
-  const [ledgerData, setLedgerData] = useState<LedgerListResponse | null>(null);
-  const [loadingLedger, setLoadingLedger] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerTxType, setLedgerTxType] = useState<TransactionTypeValue | ''>('');
   const [ledgerCategory, setLedgerCategory] = useState<LedgerCategoryType | ''>('');
   const [ledgerPage, setLedgerPage] = useState(1);
 
-  // Payments state
-  const [paymentsData, setPaymentsData] = useState<PaymentListResponse | null>(null);
-  const [loadingPayments, setLoadingPayments] = useState(false);
   const [paymentSearch, setPaymentSearch] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType | ''>('');
   const [paymentKind, setPaymentKind] = useState<PaymentKindType | ''>('');
   const [paymentPage, setPaymentPage] = useState(1);
-  const [selectedPaymentDetail, setSelectedPaymentDetail] =
-    useState<PaymentDetailResponse | null>(null);
 
-  // Refunds state
-  const [refundsData, setRefundsData] = useState<RefundListResponse | null>(null);
-  const [loadingRefunds, setLoadingRefunds] = useState(false);
   const [refundSearch, setRefundSearch] = useState('');
   const [refundEligibility, setRefundEligibility] = useState<'' | 'true' | 'false'>('');
   const [refundPage, setRefundPage] = useState(1);
 
-  // Modals state
-  const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [ledgerDialogOpen, setLedgerDialogOpen] = useState(false);
   const [editingLedger, setEditingLedger] = useState<LedgerResponse | null>(null);
-  const [ledgerForm, setLedgerForm] = useState<CreateLedgerPayload>({
-    txDate: new Date().toISOString().slice(0, 10),
-    txType: 'keluar',
-    category: 'operasional_lain',
-    description: '',
-    amountIdr: 0,
-  });
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [detailPaymentId, setDetailPaymentId] = useState<string | null>(null);
+  const [refundDialogOpen, setRefundDialogOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | {
+        kind: 'ledger';
+        item: LedgerResponse;
+      }
+    | {
+        kind: 'payment';
+        item: PaymentResponse;
+      }
+    | null
+  >(null);
 
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentForm, setPaymentForm] = useState<CreatePaymentPayload>({
-    registrationId: '',
-    paidDate: new Date().toISOString().slice(0, 10),
-    amountIdr: 0,
-    method: 'transfer',
-    paymentKind: 'dp',
-    description: '',
-  });
-
-  const [showRefundModal, setShowRefundModal] = useState(false);
-  const [refundForm, setRefundForm] = useState<CreateRefundPayload>({
-    registrationId: '',
-    requestDate: new Date().toISOString().slice(0, 10),
-    reason: '',
-    notes: '',
-  });
-
-  const [submitting, setSubmitting] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [printingReport, setPrintingReport] = useState(false);
 
-  const showSuccess = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const summaryParams = useMemo(
+    () =>
+      selectedMonth
+        ? {
+            month: selectedMonth,
+          }
+        : {},
+    [selectedMonth],
+  );
+  const ledgerParams = useMemo(
+    () => ({
+      search: ledgerSearch.trim() || undefined,
+      txType: ledgerTxType || undefined,
+      category: ledgerCategory || undefined,
+      month: selectedMonth || undefined,
+      page: ledgerPage,
+      limit: 20,
+    }),
+    [ledgerSearch, ledgerTxType, ledgerCategory, selectedMonth, ledgerPage],
+  );
+  const paymentParams = useMemo(
+    () => ({
+      search: paymentSearch.trim() || undefined,
+      method: paymentMethod || undefined,
+      paymentKind: paymentKind || undefined,
+      month: selectedMonth || undefined,
+      page: paymentPage,
+      limit: 20,
+    }),
+    [paymentSearch, paymentMethod, paymentKind, selectedMonth, paymentPage],
+  );
+  const refundParams = useMemo(
+    () => ({
+      search: refundSearch.trim() || undefined,
+      isEligible: refundEligibility || undefined,
+      page: refundPage,
+      limit: 20,
+    }),
+    [refundSearch, refundEligibility, refundPage],
+  );
 
-  const fetchSummary = useCallback(async () => {
-    setLoadingSummary(true);
-    try {
-      const data = await financeService.getMonthlySummary({
-        month: selectedMonth || undefined,
-      });
-      setSummary(data);
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memuat ringkasan keuangan');
-    } finally {
-      setLoadingSummary(false);
-    }
-  }, [selectedMonth]);
+  const summaryQuery = useFinanceSummaryQuery(summaryParams);
+  const ledgerQuery = useFinanceLedgerQuery(ledgerParams, activeTab === 'ledger');
+  const paymentsQuery = useFinancePaymentsQuery(paymentParams, activeTab === 'payments');
+  const refundsQuery = useFinanceRefundsQuery(refundParams, activeTab === 'refunds');
+  const paymentDetailQuery = useFinancePaymentDetailQuery(detailPaymentId);
+  const mutations = useFinanceMutations();
 
-  const fetchLedger = useCallback(async () => {
-    setLoadingLedger(true);
-    try {
-      const data = await financeService.getLedger({
-        search: ledgerSearch || undefined,
-        txType: ledgerTxType || undefined,
-        category: ledgerCategory || undefined,
-        month: selectedMonth || undefined,
-        page: ledgerPage,
-        limit: 20,
-      });
-      setLedgerData(data);
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memuat buku kas');
-    } finally {
-      setLoadingLedger(false);
-    }
-  }, [ledgerSearch, ledgerTxType, ledgerCategory, selectedMonth, ledgerPage]);
-
-  const fetchPayments = useCallback(async () => {
-    setLoadingPayments(true);
-    try {
-      const data = await financeService.getPayments({
-        search: paymentSearch || undefined,
-        method: paymentMethod || undefined,
-        paymentKind: paymentKind || undefined,
-        month: selectedMonth || undefined,
-        page: paymentPage,
-        limit: 20,
-      });
-      setPaymentsData(data);
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memuat daftar pembayaran');
-    } finally {
-      setLoadingPayments(false);
-    }
-  }, [paymentSearch, paymentMethod, paymentKind, selectedMonth, paymentPage]);
-
-  const fetchRefunds = useCallback(async () => {
-    setLoadingRefunds(true);
-    try {
-      const data = await financeService.getRefunds({
-        search: refundSearch || undefined,
-        isEligible: refundEligibility || undefined,
-        page: refundPage,
-        limit: 20,
-      });
-      setRefundsData(data);
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memuat pengajuan refund');
-    } finally {
-      setLoadingRefunds(false);
-    }
-  }, [refundSearch, refundEligibility, refundPage]);
-
-  useEffect(() => {
-    setGlobalError(null);
-    void fetchSummary();
-  }, [fetchSummary]);
-
-  useEffect(() => {
-    if (activeTab === 'ledger') void fetchLedger();
-  }, [activeTab, fetchLedger]);
-
-  useEffect(() => {
-    if (activeTab === 'payments') void fetchPayments();
-  }, [activeTab, fetchPayments]);
-
-  useEffect(() => {
-    if (activeTab === 'refunds') void fetchRefunds();
-  }, [activeTab, fetchRefunds]);
-
-  const refreshAll = () => {
-    setGlobalError(null);
-    void fetchSummary();
-    if (activeTab === 'ledger') void fetchLedger();
-    if (activeTab === 'payments') void fetchPayments();
-    if (activeTab === 'refunds') void fetchRefunds();
-  };
-
-  // ==========================================
-  // LEDGER HANDLERS
-  // ==========================================
-
-  const openCreateLedgerModal = () => {
-    if (!canWrite) return;
-    setEditingLedger(null);
-    setLedgerForm({
-      txDate: new Date().toISOString().slice(0, 10),
-      txType: 'keluar',
-      category: 'operasional_lain',
-      description: '',
-      amountIdr: 0,
-    });
-    setShowLedgerModal(true);
-  };
-
-  const openEditLedgerModal = (row: LedgerResponse) => {
-    if (!canWrite) return;
-    setEditingLedger(row);
-    setLedgerForm({
-      txDate: row.txDate,
-      txType: row.txType,
-      category: row.category,
-      description: row.description,
-      amountIdr: Number(row.amountIdr),
-    });
-    setShowLedgerModal(true);
-  };
-
-  const handleSaveLedger = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setSubmitting(true);
-    setGlobalError(null);
-    try {
-      if (editingLedger) {
-        await financeService.updateLedger(editingLedger.txId, ledgerForm);
-        showSuccess('Transaksi buku kas berhasil diperbarui');
-      } else {
-        await financeService.createLedger(ledgerForm);
-        showSuccess('Transaksi buku kas berhasil dicatat');
-      }
-      setShowLedgerModal(false);
-      await fetchLedger();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal menyimpan transaksi kas');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDeleteLedger = async (row: LedgerResponse) => {
-    if (!canWrite) return;
-    if (!window.confirm(`Hapus transaksi kas "${row.description}" (${row.txId})?`)) return;
-    try {
-      await financeService.deleteLedger(row.txId);
-      showSuccess('Transaksi buku kas berhasil dihapus');
-      await fetchLedger();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal menghapus transaksi kas');
-    }
-  };
-
-  // ==========================================
-  // PAYMENT HANDLERS
-  // ==========================================
-
-  const handleCreatePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setSubmitting(true);
-    setGlobalError(null);
-    try {
-      const payload: CreatePaymentPayload = {
-        ...paymentForm,
-        registrationId: paymentForm.registrationId.trim(),
-        description: paymentForm.description?.trim() || undefined,
-      };
-      await financeService.createPayment(payload);
-      showSuccess('Pembayaran siswa tercatat dan otomatis masuk buku kas');
-      setShowPaymentModal(false);
-      setPaymentForm({
-        registrationId: '',
-        paidDate: new Date().toISOString().slice(0, 10),
-        amountIdr: 0,
-        method: 'transfer',
-        paymentKind: 'dp',
-        description: '',
-      });
-      await fetchPayments();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal mencatat pembayaran');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleViewPaymentDetail = async (paymentId: string) => {
-    try {
-      const detail = await financeService.getPaymentById(paymentId);
-      setSelectedPaymentDetail(detail);
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memuat detail pembayaran');
-    }
-  };
-
-  const handleDeletePayment = async (paymentId: string) => {
-    if (!canWrite) return;
-    if (
-      !window.confirm(
-        `Hapus pembayaran ${paymentId}? Entri buku kas yang terhubung juga akan otomatis dihapus.`
-      )
-    ) {
-      return;
-    }
-    try {
-      await financeService.deletePayment(paymentId);
-      showSuccess('Pembayaran dan entri kas terkait berhasil dihapus');
-      await fetchPayments();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal menghapus pembayaran');
-    }
-  };
-
-  // ==========================================
-  // REFUND HANDLERS
-  // ==========================================
-
-  const handleCreateRefund = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setSubmitting(true);
-    setGlobalError(null);
-    try {
-      await financeService.createRefund({
-        ...refundForm,
-        registrationId: refundForm.registrationId.trim(),
-        reason: refundForm.reason.trim(),
-        notes: refundForm.notes?.trim() || undefined,
-      });
-      showSuccess('Pengajuan refund berhasil dicatat');
-      setShowRefundModal(false);
-      setRefundForm({
-        registrationId: '',
-        requestDate: new Date().toISOString().slice(0, 10),
-        reason: '',
-        notes: '',
-      });
-      await fetchRefunds();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal mengajukan refund');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleToggleRefundEligibility = async (item: RefundResponse) => {
-    if (!canWrite) return;
-    try {
-      await financeService.updateRefund(item.refundId, {
-        isEligible: !item.isEligible,
-      });
-      showSuccess(`Status kelayakan refund ${item.refundId} diperbarui`);
-      await fetchRefunds();
-      await fetchSummary();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal memperbarui status refund');
-    }
-  };
-
-  // ==========================================
-  // EXPORT & PRINT
-  // ==========================================
+  const summary = summaryQuery.data;
+  const netCashflowNumber = useMemo(() => Number(summary?.totals.netCashflowIdr ?? 0), [summary]);
 
   const handleExportCsv = async (exportType: 'ledger' | 'payments') => {
     setExportingCsv(true);
     try {
       await financeService.downloadCsv({
-        month: selectedMonth || undefined,
         exportType,
+        month: selectedMonth || undefined,
       });
-      showSuccess(
-        `File CSV ${exportType === 'ledger' ? 'buku kas' : 'pembayaran'} berhasil diunduh`
-      );
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal mengekspor CSV');
+      toast.success('File CSV berhasil diunduh.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Gagal mengekspor laporan CSV.'));
     } finally {
       setExportingCsv(false);
     }
@@ -425,1239 +165,846 @@ export const FinancePage: React.FC = () => {
       const report = await financeService.getPrintReport({
         month: selectedMonth || undefined,
       });
-
-      const printWindow = window.open('', '_blank', 'width=960,height=720');
-      if (!printWindow) {
-        throw new Error('Popup diblokir browser. Izinkan popup untuk mencetak laporan.');
+      const printWindow = window.open('', '_blank', 'width=900,height=700');
+      if (printWindow) {
+        printWindow.document.write(
+          `<pre style="font-family:monospace;padding:24px;">${JSON.stringify(report, null, 2)}</pre>`,
+        );
+        printWindow.document.close();
+        printWindow.print();
       }
-
-      const rowsHtml = report.transactions
-        .map(
-          (tx) => `
-          <tr>
-            <td>${tx.txId}</td>
-            <td>${tx.txDate}</td>
-            <td>${TRANSACTION_TYPE_LABELS[tx.txType]}</td>
-            <td>${LEDGER_CATEGORY_LABELS[tx.category]}</td>
-            <td>${tx.description}</td>
-            <td style="text-align:right">${formatRupiah(tx.amountIdr)}</td>
-          </tr>`
-        )
-        .join('');
-
-      printWindow.document.write(`
-        <html>
-          <head>
-            <title>${report.title}</title>
-            <style>
-              body { font-family: Arial, sans-serif; padding: 28px; color: #111827; font-size: 12px; }
-              h1 { margin: 0 0 4px; font-size: 18px; }
-              .muted { color: #6b7280; margin-bottom: 16px; }
-              .cards { display: flex; gap: 16px; margin-bottom: 20px; }
-              .card { border: 1px solid #d1d5db; padding: 10px 14px; border-radius: 6px; flex: 1; }
-              table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-              th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: left; }
-              th { background: #f3f4f6; }
-              .sign { display: flex; justify-content: space-between; margin-top: 48px; padding: 0 40px; }
-              .sign div { text-align: center; }
-              .sign-space { height: 64px; }
-            </style>
-          </head>
-          <body>
-            <h1>${report.title}</h1>
-            <div class="muted">${report.institution.name} — ${report.institution.address}<br/>Periode: ${report.period.month || 'Semua Periode'} | Dicetak oleh: ${report.generatedBy.email}</div>
-            <div class="cards">
-              <div class="card"><strong>Total Pemasukan</strong><br/>${formatRupiah(report.summary.totalIncomeIdr)}</div>
-              <div class="card"><strong>Total Pengeluaran</strong><br/>${formatRupiah(report.summary.totalExpenseIdr)}</div>
-              <div className="card"><strong>Arus Kas Bersih</strong><br/>${formatRupiah(report.summary.netCashflowIdr)}</div>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Kode</th>
-                  <th>Tanggal</th>
-                  <th>Tipe</th>
-                  <th>Kategori</th>
-                  <th>Keterangan</th>
-                  <th style="text-align:right">Nominal</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center">Tidak ada transaksi</td></tr>'}</tbody>
-            </table>
-            <div class="sign">
-              <div><p>${report.signatureBlock.preparedByLabel}</p><div class="sign-space"></div><p>( __________________ )</p></div>
-              <div><p>${report.signatureBlock.approvedByLabel}</p><div class="sign-space"></div><p>( __________________ )</p></div>
-            </div>
-            <script>window.onload = () => { window.print(); };</script>
-          </body>
-        </html>
-      `);
-      printWindow.document.close();
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : 'Gagal menyiapkan cetak laporan');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Gagal menyiapkan laporan cetak.'));
     } finally {
       setPrintingReport(false);
     }
   };
 
-  const netCashflowNumber = useMemo(
-    () => Number(summary?.totals.netCashflowIdr ?? 0),
-    [summary]
+  const handleLedgerSubmit = async (values: LedgerFormValues) => {
+    if (editingLedger) {
+      await mutations.updateLedger.mutateAsync({
+        id: editingLedger.txId,
+        payload: {
+          txDate: values.txDate || undefined,
+          txType: values.txType,
+          category: values.category,
+          description: values.description,
+          amountIdr: values.amountIdr,
+        },
+      });
+    } else {
+      await mutations.createLedger.mutateAsync({
+        txDate: values.txDate || undefined,
+        txType: values.txType,
+        category: values.category,
+        description: values.description,
+        amountIdr: values.amountIdr,
+      });
+    }
+    setLedgerDialogOpen(false);
+    setEditingLedger(null);
+  };
+
+  const handlePaymentSubmit = async (values: PaymentFormValues) => {
+    await mutations.createPayment.mutateAsync({
+      registrationId: values.registrationId,
+      studentId: values.studentId || undefined,
+      amountIdr: values.amountIdr,
+      method: values.method,
+      paymentKind: values.paymentKind,
+      paidDate: values.paidDate || undefined,
+      description: values.description || undefined,
+    });
+    setPaymentDialogOpen(false);
+  };
+
+  const handleRefundSubmit = async (values: RefundFormValues) => {
+    await mutations.createRefund.mutateAsync({
+      registrationId: values.registrationId,
+      studentId: values.studentId || undefined,
+      requestDate: values.requestDate || undefined,
+      reason: values.reason,
+      hasAttendedClass: values.hasAttendedClass,
+      notes: values.notes || undefined,
+    });
+    setRefundDialogOpen(false);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.kind === 'ledger') {
+      await mutations.deleteLedger.mutateAsync(deleteTarget.item.txId);
+    } else {
+      await mutations.deletePayment.mutateAsync(deleteTarget.item.paymentId);
+    }
+    setDeleteTarget(null);
+  };
+
+  const ledgerColumns = useMemo<DataTableColumn<LedgerResponse>[]>(
+    () => [
+      {
+        key: 'txId',
+        header: 'Kode',
+        skeletonWidthClass: 'w-20',
+        render: (tx) => <span className="text-muted-foreground font-mono text-xs">{tx.txId}</span>,
+      },
+      {
+        key: 'txDate',
+        header: 'Tanggal',
+        skeletonWidthClass: 'w-24',
+        render: (tx) => <span className="text-muted-foreground font-mono text-xs">{tx.txDate}</span>,
+      },
+      {
+        key: 'txType',
+        header: 'Tipe',
+        skeletonWidthClass: 'w-24',
+        render: (tx) => (
+          <StatusBadge tone={tx.txType === 'masuk' ? 'success' : 'danger'}>
+            {TRANSACTION_TYPE_LABELS[tx.txType]}
+          </StatusBadge>
+        ),
+      },
+      {
+        key: 'category',
+        header: 'Kategori',
+        skeletonWidthClass: 'w-28',
+        render: (tx) => <span className="text-foreground">{LEDGER_CATEGORY_LABELS[tx.category]}</span>,
+      },
+      {
+        key: 'description',
+        header: 'Keterangan',
+        skeletonWidthClass: 'w-44',
+        render: (tx) => (
+          <div>
+            <div className="text-foreground">{tx.description}</div>
+            {tx.paymentId && (
+              <div className="text-muted-foreground font-mono text-[11px]">Ref Pembayaran: {tx.paymentId}</div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'amount',
+        header: 'Nominal',
+        align: 'right',
+        skeletonWidthClass: 'w-24',
+        render: (tx) => (
+          <span className="font-heading text-foreground font-medium tabular-nums">{formatRupiah(tx.amountIdr)}</span>
+        ),
+      },
+      ...(canWrite
+        ? [
+            {
+              key: 'actions',
+              header: 'Aksi',
+              align: 'right' as const,
+              skeletonWidthClass: 'w-20',
+              render: (tx: LedgerResponse) =>
+                tx.paymentId !== null ? (
+                  <span className="text-muted-foreground font-mono text-xs">Auto-sync</span>
+                ) : (
+                  <div className="inline-flex gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-8 rounded-lg"
+                      onClick={() => {
+                        setEditingLedger(tx);
+                        setLedgerDialogOpen(true);
+                      }}
+                      title="Edit"
+                      aria-label="Edit"
+                    >
+                      <Edit3 className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive hover:text-destructive size-8 rounded-lg"
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: 'ledger',
+                          item: tx,
+                        })
+                      }
+                      title="Hapus"
+                      aria-label="Hapus"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ),
+            },
+          ]
+        : []),
+    ],
+    [canWrite],
+  );
+
+  const paymentColumns = useMemo<DataTableColumn<PaymentResponse>[]>(
+    () => [
+      {
+        key: 'id',
+        header: 'ID Bayar',
+        skeletonWidthClass: 'w-20',
+        render: (pay) => <span className="text-muted-foreground font-mono text-xs">{pay.paymentId}</span>,
+      },
+      {
+        key: 'student',
+        header: 'Registrasi / Siswa',
+        skeletonWidthClass: 'w-36',
+        render: (pay) => (
+          <div>
+            <div className="text-foreground font-medium">{pay.studentName ?? pay.studentId}</div>
+            <div className="text-muted-foreground font-mono text-[11px]">Reg: {pay.registrationId}</div>
+          </div>
+        ),
+      },
+      {
+        key: 'date',
+        header: 'Tanggal',
+        skeletonWidthClass: 'w-24',
+        render: (pay) => <span className="text-muted-foreground font-mono text-xs">{pay.paidDate}</span>,
+      },
+      {
+        key: 'method',
+        header: 'Metode',
+        skeletonWidthClass: 'w-24',
+        render: (pay) => <span className="text-foreground">{PAYMENT_METHOD_LABELS[pay.method]}</span>,
+      },
+      {
+        key: 'kind',
+        header: 'Jenis',
+        skeletonWidthClass: 'w-20',
+        render: (pay) => (
+          <StatusBadge tone={pay.paymentKind === 'pelunasan' ? 'success' : 'info'} dot={false}>
+            {PAYMENT_KIND_LABELS[pay.paymentKind]}
+          </StatusBadge>
+        ),
+      },
+      {
+        key: 'amount',
+        header: 'Nominal',
+        align: 'right',
+        skeletonWidthClass: 'w-24',
+        render: (pay) => (
+          <span className="font-heading font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
+            {formatRupiah(pay.amountIdr)}
+          </span>
+        ),
+      },
+      {
+        key: 'actions',
+        header: 'Aksi',
+        align: 'right',
+        skeletonWidthClass: 'w-20',
+        render: (pay) => (
+          <div className="inline-flex gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-8 rounded-lg"
+              onClick={() => setDetailPaymentId(pay.paymentId)}
+              title="Detail Tagihan"
+              aria-label="Detail Tagihan"
+            >
+              <Eye className="size-3.5" />
+            </Button>
+            {canWrite && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-destructive hover:text-destructive size-8 rounded-lg"
+                onClick={() =>
+                  setDeleteTarget({
+                    kind: 'payment',
+                    item: pay,
+                  })
+                }
+                title="Hapus"
+                aria-label="Hapus"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [canWrite],
+  );
+
+  const refundColumns = useMemo<DataTableColumn<RefundResponse>[]>(
+    () => [
+      {
+        key: 'id',
+        header: 'ID Refund',
+        skeletonWidthClass: 'w-20',
+        render: (ref) => <span className="text-muted-foreground font-mono text-xs">{ref.refundId}</span>,
+      },
+      {
+        key: 'student',
+        header: 'Siswa / Registrasi',
+        skeletonWidthClass: 'w-36',
+        render: (ref) => (
+          <div>
+            <div className="text-foreground font-medium">{ref.studentName ?? ref.studentId}</div>
+            <div className="text-muted-foreground font-mono text-[11px]">Reg: {ref.registrationId}</div>
+          </div>
+        ),
+      },
+      {
+        key: 'date',
+        header: 'Tanggal',
+        skeletonWidthClass: 'w-24',
+        render: (ref) => <span className="text-muted-foreground font-mono text-xs">{ref.requestDate}</span>,
+      },
+      {
+        key: 'reason',
+        header: 'Alasan & Catatan',
+        skeletonWidthClass: 'w-44',
+        render: (ref) => (
+          <div>
+            <div className="text-foreground">{ref.reason}</div>
+            {ref.notes && <div className="text-muted-foreground text-xs">Catatan: {ref.notes}</div>}
+          </div>
+        ),
+      },
+      {
+        key: 'attended',
+        header: 'Ikut Kelas',
+        skeletonWidthClass: 'w-24',
+        render: (ref) => (
+          <StatusBadge tone={ref.hasAttendedClass ? 'warning' : 'success'}>
+            {ref.hasAttendedClass ? 'Sudah Ikut' : 'Belum Ikut'}
+          </StatusBadge>
+        ),
+      },
+      {
+        key: 'eligible',
+        header: 'Kelayakan',
+        skeletonWidthClass: 'w-24',
+        render: (ref) => (
+          <StatusBadge tone={ref.isEligible ? 'success' : 'danger'} dot={false}>
+            {ref.isEligible ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}
+            {ref.isEligible ? 'Layak' : 'Tidak Layak'}
+          </StatusBadge>
+        ),
+      },
+      ...(canWrite
+        ? [
+            {
+              key: 'actions',
+              header: 'Aksi',
+              align: 'right' as const,
+              skeletonWidthClass: 'w-28',
+              render: (ref: RefundResponse) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-lg px-2.5 text-xs"
+                  disabled={mutations.updateRefund.isPending}
+                  onClick={() =>
+                    void mutations.updateRefund.mutateAsync({
+                      id: ref.refundId,
+                      payload: {
+                        isEligible: !ref.isEligible,
+                      },
+                    })
+                  }
+                >
+                  Ubah Kelayakan
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [canWrite, mutations.updateRefund],
   );
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6">
-      {/* Header & Navigasi Bagian */}
-      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              Keuangan & Buku Kas
-            </h1>
-            {isOwner && (
-              <span className="rounded-full border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                Mode Pantauan
-              </span>
+    <div className="w-full space-y-6">
+      <PortalPageHeader
+        tag="Operasional"
+        title="Keuangan & Buku Kas"
+        badge={isOwner ? 'Mode Pantauan' : undefined}
+        description="Pembayaran siswa, arus kas operasional, pengajuan refund, dan laporan bulanan."
+        stats={[
+          {
+            label: 'Total Pemasukan',
+            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.totalIncomeIdr),
+            tone: 'success',
+          },
+          {
+            label: 'Total Pengeluaran',
+            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.totalExpenseIdr),
+            tone: 'danger',
+          },
+          {
+            label: 'Arus Kas Bersih',
+            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.netCashflowIdr),
+            tone: netCashflowNumber >= 0 ? 'default' : 'danger',
+          },
+          {
+            label: 'Pengajuan Refund',
+            value: summaryQuery.isLoading ? '...' : (summary?.refundStats.totalRequests ?? 0),
+          },
+        ]}
+        actions={
+          <>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => {
+                setSelectedMonth(e.target.value);
+                setLedgerPage(1);
+                setPaymentPage(1);
+              }}
+              className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+            />
+            {selectedMonth && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-lg px-3 text-xs"
+                onClick={() => setSelectedMonth('')}
+              >
+                Semua Periode
+              </Button>
             )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Pembayaran siswa, arus kas operasional, pengajuan refund, dan laporan bulanan.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="month"
-            value={selectedMonth}
-            onChange={(e) => {
-              setSelectedMonth(e.target.value);
-              setLedgerPage(1);
-              setPaymentPage(1);
-            }}
-            className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-          />
-          {selectedMonth && (
-            <button
+            <Button
               type="button"
-              onClick={() => setSelectedMonth('')}
-              className="rounded-lg border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/50"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-lg px-3"
+              disabled={exportingCsv}
+              onClick={() => void handleExportCsv(activeTab === 'payments' ? 'payments' : 'ledger')}
             >
-              Semua Periode
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={exportingCsv}
-            onClick={() =>
-              void handleExportCsv(activeTab === 'payments' ? 'payments' : 'ledger')
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted/50 disabled:opacity-40"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            disabled={printingReport}
-            onClick={() => void handlePrintReport()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-primary bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-          >
-            <Printer className="h-4 w-4" />
-            Cetak Laporan
-          </button>
-          <button
-            type="button"
-            onClick={refreshAll}
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted/50"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Muat Ulang
-          </button>
-        </div>
-      </div>
+              <Download className="size-4" />
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              disabled={printingReport}
+              onClick={() => void handlePrintReport()}
+            >
+              <Printer className="size-4" />
+              Cetak Laporan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-lg px-3"
+              onClick={() => {
+                void summaryQuery.refetch();
+                void ledgerQuery.refetch();
+                void paymentsQuery.refetch();
+                void refundsQuery.refetch();
+              }}
+            >
+              <RefreshCw className={summaryQuery.isFetching ? 'size-4 animate-spin' : 'size-4'} />
+              Muat Ulang
+            </Button>
+          </>
+        }
+      />
 
-      {/* Ringkasan */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Total Pemasukan</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
-            {loadingSummary ? '...' : formatRupiah(summary?.totals.totalIncomeIdr)}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {summary?.payments.totalPaymentsCount ?? 0} pembayaran siswa
-          </div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Total Pengeluaran</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-rose-700">
-            {loadingSummary ? '...' : formatRupiah(summary?.totals.totalExpenseIdr)}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">Operasional & gaji pengajar</div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Arus Kas Bersih</div>
-          <div
-            className={`mt-1 text-2xl font-bold tabular-nums ${
-              netCashflowNumber >= 0 ? 'text-foreground' : 'text-rose-700'
-            }`}
-          >
-            {loadingSummary ? '...' : formatRupiah(summary?.totals.netCashflowIdr)}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {summary?.totals.transactionCount ?? 0} entri buku kas
-          </div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs font-medium text-muted-foreground">Pengajuan Refund</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-            {loadingSummary ? '...' : summary?.refundStats.totalRequests ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            Layak: {summary?.refundStats.eligibleCount ?? 0} · Tidak layak:{' '}
-            {summary?.refundStats.ineligibleCount ?? 0}
-          </div>
-        </div>
-      </div>
-
-      {/* Navigasi Tab Bagian */}
       <div className="flex flex-wrap items-center gap-2">
         {[
-          { id: 'overview', label: 'Ringkasan Kategori' },
-          { id: 'ledger', label: 'Buku Kas' },
-          { id: 'payments', label: 'Pembayaran Siswa' },
-          { id: 'refunds', label: 'Pengajuan Refund' },
+          {
+            id: 'overview',
+            label: 'Ringkasan Kategori',
+          },
+          {
+            id: 'ledger',
+            label: 'Buku Kas',
+          },
+          {
+            id: 'payments',
+            label: 'Pembayaran Siswa',
+          },
+          {
+            id: 'refunds',
+            label: 'Pengajuan Refund',
+          },
         ].map((tab) => (
-          <button
+          <Button
             key={tab.id}
             type="button"
+            size="sm"
+            variant={activeTab === tab.id ? 'default' : 'outline'}
+            className="h-9 rounded-lg px-3.5"
             onClick={() => setActiveTab(tab.id as FinanceTab)}
-            className={`rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.id
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border bg-background text-foreground hover:bg-muted/50'
-            }`}
           >
             {tab.label}
-          </button>
+          </Button>
         ))}
       </div>
 
-      {toastMessage && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800">
-          <span>{toastMessage}</span>
-          <button type="button" onClick={() => setToastMessage(null)}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {globalError && (
-        <div className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm font-medium text-destructive">
-          <span>{globalError}</span>
-          <button type="button" onClick={() => setGlobalError(null)}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* BAGIAN 1: RINGKASAN KATEGORI */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs lg:col-span-2">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">Kategori</th>
-                  <th className="p-3 text-right">Pemasukan</th>
-                  <th className="p-3 text-right">Pengeluaran</th>
-                  <th className="p-3 text-center">Transaksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
+          <Card className="gap-0 overflow-hidden rounded-xl py-0 shadow-none lg:col-span-2">
+            <Table>
+              <TableHeader className="bg-muted/50">
+                <TableRow>
+                  <TableHead className="px-4 font-mono text-xs font-normal">Kategori</TableHead>
+                  <TableHead className="px-4 text-right font-mono text-xs font-normal">Pemasukan</TableHead>
+                  <TableHead className="px-4 text-right font-mono text-xs font-normal">Pengeluaran</TableHead>
+                  <TableHead className="px-4 text-center font-mono text-xs font-normal">Transaksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {summary?.breakdownByCategory.map((item) => (
-                  <tr key={item.category} className="hover:bg-muted/20">
-                    <td className="p-3 font-medium text-foreground">
-                      {LEDGER_CATEGORY_LABELS[item.category]}
-                    </td>
-                    <td className="p-3 text-right tabular-nums text-emerald-700">
+                  <TableRow key={item.category} className="hover:bg-muted/30">
+                    <TableCell className="px-4 py-3 font-medium">{LEDGER_CATEGORY_LABELS[item.category]}</TableCell>
+                    <TableCell className="px-4 py-3 text-right font-mono text-xs text-emerald-700 tabular-nums dark:text-emerald-400">
                       {formatRupiah(item.incomeIdr)}
-                    </td>
-                    <td className="p-3 text-right tabular-nums text-rose-700">
+                    </TableCell>
+                    <TableCell className="px-4 py-3 text-right font-mono text-xs text-rose-700 tabular-nums dark:text-rose-400">
                       {formatRupiah(item.expenseIdr)}
-                    </td>
-                    <td className="p-3 text-center tabular-nums text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="text-muted-foreground px-4 py-3 text-center font-mono text-xs tabular-nums">
                       {item.transactionCount}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
 
           <div className="space-y-4">
-            <div className="rounded-xl border bg-card p-4 shadow-xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">
-                Metode Pembayaran Siswa
-              </h2>
-              <div className="space-y-2 text-sm">
+            <Card className="rounded-xl shadow-none">
+              <CardHeader className="pb-2">
+                <CardTitle className="font-heading text-base font-medium">Metode Pembayaran Siswa</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
                 {(['transfer', 'qris', 'tunai'] as PaymentMethodType[]).map((method) => {
                   const stat = summary?.payments.byMethod[method];
                   return (
                     <div key={method} className="flex items-center justify-between">
                       <span className="text-muted-foreground">
-                        {PAYMENT_METHOD_LABELS[method]} ({stat?.count ?? 0}x)
+                        {PAYMENT_METHOD_LABELS[method]} ({stat?.count ?? 0}
+                        x)
                       </span>
-                      <span className="font-semibold tabular-nums text-foreground">
+                      <span className="text-foreground font-mono font-medium tabular-nums">
                         {formatRupiah(stat?.amountIdr)}
                       </span>
                     </div>
                   );
                 })}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
 
-            <div className="rounded-xl border bg-card p-4 shadow-xs">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Jenis Pembayaran</h2>
-              <div className="space-y-2 text-sm">
+            <Card className="rounded-xl shadow-none">
+              <CardHeader className="pb-2">
+                <CardTitle className="font-heading text-base font-medium">Jenis Pembayaran</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
                 {(['dp', 'pelunasan'] as PaymentKindType[]).map((kind) => {
                   const stat = summary?.payments.byKind[kind];
                   return (
                     <div key={kind} className="flex items-center justify-between">
                       <span className="text-muted-foreground">
-                        {PAYMENT_KIND_LABELS[kind]} ({stat?.count ?? 0}x)
+                        {PAYMENT_KIND_LABELS[kind]} ({stat?.count ?? 0}
+                        x)
                       </span>
-                      <span className="font-semibold tabular-nums text-foreground">
+                      <span className="text-foreground font-mono font-medium tabular-nums">
                         {formatRupiah(stat?.amountIdr)}
                       </span>
                     </div>
                   );
                 })}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
 
-      {/* BAGIAN 2: BUKU KAS */}
       {activeTab === 'ledger' && (
-        <div className="space-y-5">
-          <div className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs lg:flex-row lg:items-center">
-            <div className="flex flex-wrap gap-3">
-              <input
-                type="text"
-                placeholder="Cari kode TX atau keterangan..."
-                value={ledgerSearch}
-                onChange={(e) => {
-                  setLedgerPage(1);
-                  setLedgerSearch(e.target.value);
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              />
-              <select
-                value={ledgerTxType}
-                onChange={(e) => {
-                  setLedgerPage(1);
-                  setLedgerTxType(e.target.value as TransactionTypeValue | '');
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                <option value="">Semua Tipe</option>
-                <option value="masuk">Pemasukan</option>
-                <option value="keluar">Pengeluaran</option>
-              </select>
-              <select
-                value={ledgerCategory}
-                onChange={(e) => {
-                  setLedgerPage(1);
-                  setLedgerCategory(e.target.value as LedgerCategoryType | '');
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                <option value="">Semua Kategori</option>
-                {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {canWrite && (
-              <button
-                type="button"
-                onClick={openCreateLedgerModal}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" />
-                Catat Transaksi Kas
-              </button>
-            )}
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">Kode</th>
-                  <th className="p-3">Tanggal</th>
-                  <th className="p-3">Tipe</th>
-                  <th className="p-3">Kategori</th>
-                  <th className="p-3">Keterangan</th>
-                  <th className="p-3 text-right">Nominal</th>
-                  {canWrite && <th className="p-3 text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loadingLedger ? (
-                  <tr>
-                    <td colSpan={canWrite ? 7 : 6} className="p-6 text-center text-muted-foreground">
-                      Memuat data...
-                    </td>
-                  </tr>
-                ) : !ledgerData?.transactions.length ? (
-                  <tr>
-                    <td colSpan={canWrite ? 7 : 6} className="p-6 text-center text-muted-foreground">
-                      Belum ada transaksi buku kas.
-                    </td>
-                  </tr>
-                ) : (
-                  ledgerData.transactions.map((tx) => {
-                    const isLinkedToPayment = tx.paymentId !== null;
-                    return (
-                      <tr key={tx.txId} className="hover:bg-muted/20">
-                        <td className="p-3 font-mono text-xs">{tx.txId}</td>
-                        <td className="p-3 text-muted-foreground">{tx.txDate}</td>
-                        <td className="p-3">
-                          <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              tx.txType === 'masuk'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {TRANSACTION_TYPE_LABELS[tx.txType]}
-                          </span>
-                        </td>
-                        <td className="p-3 text-foreground">
-                          {LEDGER_CATEGORY_LABELS[tx.category]}
-                        </td>
-                        <td className="p-3 text-foreground">
-                          <div>{tx.description}</div>
-                          {tx.paymentId && (
-                            <div className="text-xs text-muted-foreground">
-                              Ref Pembayaran: {tx.paymentId}
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-3 text-right font-semibold tabular-nums text-foreground">
-                          {formatRupiah(tx.amountIdr)}
-                        </td>
-                        {canWrite && (
-                          <td className="p-3 text-right">
-                            {isLinkedToPayment ? (
-                              <span className="text-xs text-muted-foreground">Auto-sync</span>
-                            ) : (
-                              <div className="inline-flex gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditLedgerModal(tx)}
-                                  className="rounded-lg border p-1.5 text-foreground hover:bg-muted/50"
-                                  title="Edit"
-                                >
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteLedger(tx)}
-                                  className="rounded-lg border p-1.5 text-destructive hover:bg-destructive/10"
-                                  title="Hapus"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {ledgerData && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>
-                Halaman {ledgerData.pagination.page} dari {ledgerData.pagination.totalPages} (
-                {ledgerData.pagination.total} data)
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={ledgerPage <= 1}
-                  onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
+        <DataTable
+          columns={ledgerColumns}
+          data={ledgerQuery.data?.transactions ?? []}
+          getRowKey={(tx) => tx.txId}
+          isLoading={ledgerQuery.isLoading}
+          isFetching={ledgerQuery.isFetching}
+          isError={ledgerQuery.isError}
+          errorMessage={ledgerQuery.isError ? getErrorMessage(ledgerQuery.error, 'Gagal memuat buku kas.') : null}
+          onRetry={() => void ledgerQuery.refetch()}
+          emptyMessage="Belum ada transaksi buku kas."
+          toolbar={
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div className="flex flex-wrap gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Cari kode TX atau keterangan..."
+                  value={ledgerSearch}
+                  onChange={(e) => {
+                    setLedgerPage(1);
+                    setLedgerSearch(e.target.value);
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                />
+                <select
+                  value={ledgerTxType}
+                  onChange={(e) => {
+                    setLedgerPage(1);
+                    setLedgerTxType(e.target.value as TransactionTypeValue | '');
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  Sebelumnya
-                </button>
-                <button
-                  type="button"
-                  disabled={ledgerPage >= ledgerData.pagination.totalPages}
-                  onClick={() =>
-                    setLedgerPage((p) => Math.min(ledgerData.pagination.totalPages, p + 1))
-                  }
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
+                  <option value="">Semua Tipe</option>
+                  <option value="masuk">Pemasukan</option>
+                  <option value="keluar">Pengeluaran</option>
+                </select>
+                <select
+                  value={ledgerCategory}
+                  onChange={(e) => {
+                    setLedgerPage(1);
+                    setLedgerCategory(e.target.value as LedgerCategoryType | '');
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  Berikutnya
-                </button>
+                  <option value="">Semua Kategori</option>
+                  {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {canWrite && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 rounded-lg px-4"
+                  onClick={() => {
+                    setEditingLedger(null);
+                    setLedgerDialogOpen(true);
+                  }}
+                >
+                  <Plus className="size-4" />
+                  Catat Transaksi Kas
+                </Button>
+              )}
             </div>
-          )}
-        </div>
+          }
+          footer={
+            ledgerQuery.data ? (
+              <Pagination
+                page={ledgerQuery.data.pagination.page}
+                totalPages={ledgerQuery.data.pagination.totalPages}
+                totalItems={ledgerQuery.data.pagination.total}
+                itemLabel="transaksi"
+                onPageChange={setLedgerPage}
+                disabled={ledgerQuery.isLoading}
+              />
+            ) : undefined
+          }
+        />
       )}
 
-      {/* BAGIAN 3: PEMBAYARAN SISWA */}
       {activeTab === 'payments' && (
-        <div className="space-y-5">
-          <div className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs lg:flex-row lg:items-center">
-            <div className="flex flex-wrap gap-3">
-              <input
-                type="text"
-                placeholder="Cari ID bayar, registrasi, siswa..."
-                value={paymentSearch}
-                onChange={(e) => {
-                  setPaymentPage(1);
-                  setPaymentSearch(e.target.value);
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              />
-              <select
-                value={paymentMethod}
-                onChange={(e) => {
-                  setPaymentPage(1);
-                  setPaymentMethod(e.target.value as PaymentMethodType | '');
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                <option value="">Semua Metode</option>
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={paymentKind}
-                onChange={(e) => {
-                  setPaymentPage(1);
-                  setPaymentKind(e.target.value as PaymentKindType | '');
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                <option value="">Semua Jenis</option>
-                {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => setShowPaymentModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" />
-                Catat Pembayaran
-              </button>
-            )}
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">ID Bayar</th>
-                  <th className="p-3">Registrasi / Siswa</th>
-                  <th className="p-3">Tanggal</th>
-                  <th className="p-3">Metode</th>
-                  <th className="p-3">Jenis</th>
-                  <th className="p-3 text-right">Nominal</th>
-                  <th className="p-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loadingPayments ? (
-                  <tr>
-                    <td colSpan={7} className="p-6 text-center text-muted-foreground">
-                      Memuat data...
-                    </td>
-                  </tr>
-                ) : !paymentsData?.payments.length ? (
-                  <tr>
-                    <td colSpan={7} className="p-6 text-center text-muted-foreground">
-                      Belum ada data pembayaran.
-                    </td>
-                  </tr>
-                ) : (
-                  paymentsData.payments.map((pay) => (
-                    <tr key={pay.paymentId} className="hover:bg-muted/20">
-                      <td className="p-3 font-mono text-xs">{pay.paymentId}</td>
-                      <td className="p-3">
-                        <div className="font-medium text-foreground">
-                          {pay.studentName ?? pay.studentId}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Reg: {pay.registrationId}
-                        </div>
-                      </td>
-                      <td className="p-3 text-muted-foreground">{pay.paidDate}</td>
-                      <td className="p-3 text-foreground">
-                        {PAYMENT_METHOD_LABELS[pay.method]}
-                      </td>
-                      <td className="p-3">
-                        <span className="inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-                          {PAYMENT_KIND_LABELS[pay.paymentKind]}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right font-semibold tabular-nums text-emerald-700">
-                        {formatRupiah(pay.amountIdr)}
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="inline-flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleViewPaymentDetail(pay.paymentId)}
-                            className="rounded-lg border p-1.5 text-foreground hover:bg-muted/50"
-                            title="Detail Tagihan"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          {canWrite && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDeletePayment(pay.paymentId)}
-                              className="rounded-lg border p-1.5 text-destructive hover:bg-destructive/10"
-                              title="Hapus"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {paymentsData && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>
-                Halaman {paymentsData.pagination.page} dari {paymentsData.pagination.totalPages} (
-                {paymentsData.pagination.total} data)
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={paymentPage <= 1}
-                  onClick={() => setPaymentPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
+        <DataTable
+          columns={paymentColumns}
+          data={paymentsQuery.data?.payments ?? []}
+          getRowKey={(pay) => pay.paymentId}
+          isLoading={paymentsQuery.isLoading}
+          isFetching={paymentsQuery.isFetching}
+          isError={paymentsQuery.isError}
+          errorMessage={
+            paymentsQuery.isError ? getErrorMessage(paymentsQuery.error, 'Gagal memuat data pembayaran.') : null
+          }
+          onRetry={() => void paymentsQuery.refetch()}
+          emptyMessage="Belum ada data pembayaran."
+          toolbar={
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div className="flex flex-wrap gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Cari ID bayar, registrasi, siswa..."
+                  value={paymentSearch}
+                  onChange={(e) => {
+                    setPaymentPage(1);
+                    setPaymentSearch(e.target.value);
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                />
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentPage(1);
+                    setPaymentMethod(e.target.value as PaymentMethodType | '');
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  Sebelumnya
-                </button>
-                <button
-                  type="button"
-                  disabled={paymentPage >= paymentsData.pagination.totalPages}
-                  onClick={() =>
-                    setPaymentPage((p) => Math.min(paymentsData.pagination.totalPages, p + 1))
-                  }
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
+                  <option value="">Semua Metode</option>
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={paymentKind}
+                  onChange={(e) => {
+                    setPaymentPage(1);
+                    setPaymentKind(e.target.value as PaymentKindType | '');
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  Berikutnya
-                </button>
+                  <option value="">Semua Jenis</option>
+                  {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {canWrite && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 rounded-lg px-4"
+                  onClick={() => setPaymentDialogOpen(true)}
+                >
+                  <Plus className="size-4" />
+                  Catat Pembayaran
+                </Button>
+              )}
             </div>
-          )}
-        </div>
+          }
+          footer={
+            paymentsQuery.data ? (
+              <Pagination
+                page={paymentsQuery.data.pagination.page}
+                totalPages={paymentsQuery.data.pagination.totalPages}
+                totalItems={paymentsQuery.data.pagination.total}
+                itemLabel="pembayaran"
+                onPageChange={setPaymentPage}
+                disabled={paymentsQuery.isLoading}
+              />
+            ) : undefined
+          }
+        />
       )}
 
-      {/* BAGIAN 4: PENGAJUAN REFUND */}
       {activeTab === 'refunds' && (
-        <div className="space-y-5">
-          <div className="flex flex-col justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs lg:flex-row lg:items-center">
-            <div className="flex flex-wrap gap-3">
-              <input
-                type="text"
-                placeholder="Cari ID refund, registrasi, siswa..."
-                value={refundSearch}
-                onChange={(e) => {
-                  setRefundPage(1);
-                  setRefundSearch(e.target.value);
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
+        <DataTable
+          columns={refundColumns}
+          data={refundsQuery.data?.refunds ?? []}
+          getRowKey={(ref) => ref.refundId}
+          isLoading={refundsQuery.isLoading}
+          isFetching={refundsQuery.isFetching}
+          isError={refundsQuery.isError}
+          errorMessage={
+            refundsQuery.isError ? getErrorMessage(refundsQuery.error, 'Gagal memuat pengajuan refund.') : null
+          }
+          onRetry={() => void refundsQuery.refetch()}
+          emptyMessage="Belum ada pengajuan refund."
+          toolbar={
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div className="flex flex-wrap gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Cari ID refund, registrasi, siswa..."
+                  value={refundSearch}
+                  onChange={(e) => {
+                    setRefundPage(1);
+                    setRefundSearch(e.target.value);
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                />
+                <select
+                  value={refundEligibility}
+                  onChange={(e) => {
+                    setRefundPage(1);
+                    setRefundEligibility(e.target.value as '' | 'true' | 'false');
+                  }}
+                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                >
+                  <option value="">Semua Status Kelayakan</option>
+                  <option value="true">Layak Dipertimbangkan</option>
+                  <option value="false">Tidak Layak Refund</option>
+                </select>
+              </div>
+
+              {canWrite && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 rounded-lg px-4"
+                  onClick={() => setRefundDialogOpen(true)}
+                >
+                  <Plus className="size-4" />
+                  Catat Pengajuan Refund
+                </Button>
+              )}
+            </div>
+          }
+          footer={
+            refundsQuery.data ? (
+              <Pagination
+                page={refundsQuery.data.pagination.page}
+                totalPages={refundsQuery.data.pagination.totalPages}
+                totalItems={refundsQuery.data.pagination.total}
+                itemLabel="pengajuan"
+                onPageChange={setRefundPage}
+                disabled={refundsQuery.isLoading}
               />
-              <select
-                value={refundEligibility}
-                onChange={(e) => {
-                  setRefundPage(1);
-                  setRefundEligibility(e.target.value as '' | 'true' | 'false');
-                }}
-                className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                <option value="">Semua Status Kelayakan</option>
-                <option value="true">Layak Dipertimbangkan</option>
-                <option value="false">Tidak Layak Refund</option>
-              </select>
-            </div>
-
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" />
-                Catat Pengajuan Refund
-              </button>
-            )}
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">ID Refund</th>
-                  <th className="p-3">Siswa / Registrasi</th>
-                  <th className="p-3">Tanggal</th>
-                  <th className="p-3">Alasan & Catatan</th>
-                  <th className="p-3">Ikut Kelas</th>
-                  <th className="p-3">Kelayakan</th>
-                  {canWrite && <th className="p-3 text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loadingRefunds ? (
-                  <tr>
-                    <td colSpan={canWrite ? 7 : 6} className="p-6 text-center text-muted-foreground">
-                      Memuat data...
-                    </td>
-                  </tr>
-                ) : !refundsData?.refunds.length ? (
-                  <tr>
-                    <td colSpan={canWrite ? 7 : 6} className="p-6 text-center text-muted-foreground">
-                      Belum ada pengajuan refund.
-                    </td>
-                  </tr>
-                ) : (
-                  refundsData.refunds.map((ref) => (
-                    <tr key={ref.refundId} className="hover:bg-muted/20">
-                      <td className="p-3 font-mono text-xs">{ref.refundId}</td>
-                      <td className="p-3">
-                        <div className="font-medium text-foreground">
-                          {ref.studentName ?? ref.studentId}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Reg: {ref.registrationId}
-                        </div>
-                      </td>
-                      <td className="p-3 text-muted-foreground">{ref.requestDate}</td>
-                      <td className="p-3 text-foreground">
-                        <div>{ref.reason}</div>
-                        {ref.notes && (
-                          <div className="text-xs text-muted-foreground">Catatan: {ref.notes}</div>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <span
-                          className={`text-xs font-medium ${
-                            ref.hasAttendedClass ? 'text-rose-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          {ref.hasAttendedClass ? 'Sudah Ikut' : 'Belum Ikut'}
-                        </span>
-                      </td>
-                      <td className="p-3">
-                        {ref.isEligible ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Layak
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800">
-                            <XCircle className="h-3.5 w-3.5" />
-                            Tidak Layak
-                          </span>
-                        )}
-                      </td>
-                      {canWrite && (
-                        <td className="p-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleRefundEligibility(ref)}
-                            className="rounded-lg border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted/50"
-                          >
-                            Ubah Kelayakan
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {refundsData && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>
-                Halaman {refundsData.pagination.page} dari {refundsData.pagination.totalPages} (
-                {refundsData.pagination.total} data)
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={refundPage <= 1}
-                  onClick={() => setRefundPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
-                >
-                  Sebelumnya
-                </button>
-                <button
-                  type="button"
-                  disabled={refundPage >= refundsData.pagination.totalPages}
-                  onClick={() =>
-                    setRefundPage((p) => Math.min(refundsData.pagination.totalPages, p + 1))
-                  }
-                  className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground disabled:opacity-40"
-                >
-                  Berikutnya
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+            ) : undefined
+          }
+        />
       )}
 
-      {/* MODAL: CREATE / EDIT LEDGER */}
-      {canWrite && showLedgerModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-lg">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-foreground">
-                {editingLedger ? `Edit Transaksi ${editingLedger.txId}` : 'Catat Transaksi Kas'}
-              </h3>
-              <button type="button" onClick={() => setShowLedgerModal(false)}>
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-            </div>
+      <LedgerFormDialog
+        open={ledgerDialogOpen}
+        onOpenChange={setLedgerDialogOpen}
+        editingLedger={editingLedger}
+        isSubmitting={mutations.createLedger.isPending || mutations.updateLedger.isPending}
+        onSubmitValues={handleLedgerSubmit}
+      />
 
-            <form onSubmit={handleSaveLedger} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Tanggal
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={ledgerForm.txDate || ''}
-                  onChange={(e) => setLedgerForm({ ...ledgerForm, txDate: e.target.value })}
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
+      <PaymentFormDialog
+        open={paymentDialogOpen}
+        onOpenChange={setPaymentDialogOpen}
+        isSubmitting={mutations.createPayment.isPending}
+        onSubmitValues={handlePaymentSubmit}
+      />
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Tipe
-                  </label>
-                  <select
-                    value={ledgerForm.txType}
-                    onChange={(e) =>
-                      setLedgerForm({
-                        ...ledgerForm,
-                        txType: e.target.value as TransactionTypeValue,
-                      })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  >
-                    <option value="masuk">Pemasukan</option>
-                    <option value="keluar">Pengeluaran</option>
-                  </select>
-                </div>
+      <PaymentDetailDialog
+        open={Boolean(detailPaymentId)}
+        onOpenChange={(open) => !open && setDetailPaymentId(null)}
+        detail={paymentDetailQuery.data ?? null}
+        isLoading={paymentDetailQuery.isLoading}
+      />
 
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Kategori
-                  </label>
-                  <select
-                    value={ledgerForm.category}
-                    onChange={(e) =>
-                      setLedgerForm({
-                        ...ledgerForm,
-                        category: e.target.value as LedgerCategoryType,
-                      })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  >
-                    {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+      <RefundFormDialog
+        open={refundDialogOpen}
+        onOpenChange={setRefundDialogOpen}
+        isSubmitting={mutations.createRefund.isPending}
+        onSubmitValues={handleRefundSubmit}
+      />
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Nominal (IDR)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={ledgerForm.amountIdr || ''}
-                  onChange={(e) =>
-                    setLedgerForm({ ...ledgerForm, amountIdr: Number(e.target.value) })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Keterangan
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: Pembayaran listrik studio bulan ini"
-                  value={ledgerForm.description}
-                  onChange={(e) =>
-                    setLedgerForm({ ...ledgerForm, description: e.target.value })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowLedgerModal(false)}
-                  className="rounded-lg border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted/50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-                >
-                  {submitting ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: CREATE PAYMENT */}
-      {canWrite && showPaymentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-lg">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-foreground">Catat Pembayaran Siswa</h3>
-              <button type="button" onClick={() => setShowPaymentModal(false)}>
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreatePayment} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  ID Registrasi
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: RG0001"
-                  value={paymentForm.registrationId}
-                  onChange={(e) =>
-                    setPaymentForm({ ...paymentForm, registrationId: e.target.value })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Tanggal Bayar
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={paymentForm.paidDate || ''}
-                    onChange={(e) =>
-                      setPaymentForm({ ...paymentForm, paidDate: e.target.value })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Nominal (IDR)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={paymentForm.amountIdr || ''}
-                    onChange={(e) =>
-                      setPaymentForm({ ...paymentForm, amountIdr: Number(e.target.value) })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Metode
-                  </label>
-                  <select
-                    value={paymentForm.method}
-                    onChange={(e) =>
-                      setPaymentForm({
-                        ...paymentForm,
-                        method: e.target.value as PaymentMethodType,
-                      })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  >
-                    {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Jenis Pembayaran
-                  </label>
-                  <select
-                    value={paymentForm.paymentKind}
-                    onChange={(e) =>
-                      setPaymentForm({
-                        ...paymentForm,
-                        paymentKind: e.target.value as PaymentKindType,
-                      })
-                    }
-                    className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                  >
-                    {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Deskripsi Buku Kas (Opsional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Kosongkan untuk format otomatis"
-                  value={paymentForm.description || ''}
-                  onChange={(e) =>
-                    setPaymentForm({ ...paymentForm, description: e.target.value })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPaymentModal(false)}
-                  className="rounded-lg border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted/50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-                >
-                  {submitting ? 'Menyimpan...' : 'Simpan Pembayaran'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: PAYMENT DETAIL */}
-      {selectedPaymentDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-lg">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-foreground">
-                Detail Pembayaran {selectedPaymentDetail.paymentId}
-              </h3>
-              <button type="button" onClick={() => setSelectedPaymentDetail(null)}>
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Siswa</span>
-                <span className="font-medium text-foreground">
-                  {selectedPaymentDetail.studentName || selectedPaymentDetail.studentId}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">ID Registrasi</span>
-                <span className="font-mono text-foreground">
-                  {selectedPaymentDetail.registrationId}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Entri Buku Kas</span>
-                <span className="font-mono text-foreground">
-                  {selectedPaymentDetail.ledgerTxId || '-'}
-                </span>
-              </div>
-              <hr className="my-2 border-border" />
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Total Biaya Program</span>
-                <span className="font-semibold tabular-nums text-foreground">
-                  {formatRupiah(selectedPaymentDetail.registrationTotalPriceIdr)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Total Sudah Dibayar</span>
-                <span className="font-semibold tabular-nums text-emerald-700">
-                  {formatRupiah(selectedPaymentDetail.totalPaidForRegistrationIdr)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Sisa Tagihan</span>
-                <span className="font-bold tabular-nums text-rose-700">
-                  {formatRupiah(selectedPaymentDetail.remainingBalanceIdr)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: CREATE REFUND */}
-      {canWrite && showRefundModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-lg">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-foreground">Catat Pengajuan Refund</h3>
-              <button type="button" onClick={() => setShowRefundModal(false)}>
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateRefund} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  ID Registrasi
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: RG0001"
-                  value={refundForm.registrationId}
-                  onChange={(e) =>
-                    setRefundForm({ ...refundForm, registrationId: e.target.value })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Tanggal Pengajuan
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={refundForm.requestDate || ''}
-                  onChange={(e) =>
-                    setRefundForm({ ...refundForm, requestDate: e.target.value })
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Alasan Pengajuan
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Tuliskan alasan siswa mengajukan pembatalan / refund..."
-                  value={refundForm.reason}
-                  onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })}
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Catatan Tambahan (Opsional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Kosongkan untuk catatan otomatis berdasarkan kehadiran kelas"
-                  value={refundForm.notes || ''}
-                  onChange={(e) => setRefundForm({ ...refundForm, notes: e.target.value })}
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRefundModal(false)}
-                  className="rounded-lg border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted/50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-                >
-                  {submitting ? 'Menyimpan...' : 'Simpan Pengajuan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={deleteTarget?.kind === 'ledger' ? 'Hapus Transaksi Kas' : 'Hapus Pembayaran'}
+        description="Yakin ingin menghapus data transaksi ini? Tindakan ini tidak dapat dibatalkan."
+        isDeleting={mutations.deleteLedger.isPending || mutations.deletePayment.isPending}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 };

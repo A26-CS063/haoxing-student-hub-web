@@ -1,5 +1,5 @@
-export type CmsTutorMode = "online" | "offline";
-export type BenefitIconKey = "users" | "clock" | "book";
+export type CmsTutorMode = 'online' | 'offline';
+export type BenefitIconKey = 'users' | 'clock' | 'book';
 
 export interface CmsHeroStat {
   id: string;

@@ -1,18 +1,7 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import {
-  DEFAULT_CMS_CONTENT,
-  fetchSiteContent,
-  saveSiteContent,
-} from "@/services/cms/cmsService";
-import type { SiteContent } from "@/types/cms.types";
+import { DEFAULT_CMS_CONTENT, fetchSiteContent, saveSiteContent } from '@/services/cms/cmsService';
+import type { SiteContent } from '@/types/cms.types';
 
 interface CmsContextValue {
   content: SiteContent;
@@ -53,9 +42,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal memuat data konten CMS."
-      );
+      setError(err instanceof Error ? err.message : 'Gagal memuat data konten CMS.');
     } finally {
       setLoading(false);
     }
@@ -86,9 +73,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : "Gagal memuat data konten CMS."
-        );
+        setError(err instanceof Error ? err.message : 'Gagal memuat data konten CMS.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -110,8 +95,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       const saved = await saveSiteContent(next);
       setContent(saved);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Gagal menyimpan konten CMS.";
+      const message = err instanceof Error ? err.message : 'Gagal menyimpan konten CMS.';
       setError(message);
       throw new Error(message);
     } finally {
@@ -145,7 +129,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
 export function useCms() {
   const ctx = useContext(CmsContext);
   if (!ctx) {
-    throw new Error("useCms harus digunakan di dalam CmsProvider");
+    throw new Error('useCms harus digunakan di dalam CmsProvider');
   }
   return ctx;
 }

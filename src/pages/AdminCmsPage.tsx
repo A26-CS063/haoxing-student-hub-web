@@ -1,28 +1,16 @@
 import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
-import {
-  CheckCircle2,
-  Eye,
-  PencilLine,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Send,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { CheckCircle2, Eye, PencilLine, Plus, RefreshCw, RotateCcw, Send, Trash2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 
+import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
 import { useCms } from '@/context/CmsContext';
+import { getErrorMessage } from '@/lib/api/apiError';
+import { API_V1_BASE, apiPut } from '@/lib/api/axiosClient';
 import { safeImageUrl } from '@/lib/cms/links';
 import { SESSION_KEY } from '@/services/auth/sessionStore';
 import type { SiteContent } from '@/types/cms.types';
@@ -38,17 +26,7 @@ const SECTION_LABELS: Record<WebsiteSectionKey, string> = {
 
 const MAX_CMS_PAYLOAD_BYTES = 100 * 1024;
 const MAX_CMS_IMAGE_BYTES = 4 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
-
-const RAW_API_BASE =
-  import.meta.env.VITE_API_URL ||
-  import.meta.env.VITE_API_BASE_URL ||
-  'https://haoxing-core-api.vercel.app';
-const API_BASE_URL = RAW_API_BASE.trim().replace(/\/+$/, '');
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 interface StrictCmsPayload {
   hero: {
@@ -81,12 +59,6 @@ interface StrictCmsPayload {
   };
 }
 
-function getApiBaseV1(): string {
-  return API_BASE_URL.endsWith('/api/v1')
-    ? API_BASE_URL
-    : `${API_BASE_URL}/api/v1`;
-}
-
 function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
   return {
     hero: {
@@ -98,7 +70,11 @@ function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
       imageUrl: source.hero.imageUrl ?? '',
     },
     programs: (source.programs ?? []).slice(0, 12).map((p) => ({
-      ...(p.id ? { id: p.id } : {}),
+      ...(p.id
+        ? {
+            id: p.id,
+          }
+        : {}),
       name: p.name ?? '',
       description: p.description ?? '',
       tag: p.tag ?? '',
@@ -107,7 +83,11 @@ function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
       features: (p.features ?? []).slice(0, 10),
     })),
     tutors: (source.tutors ?? []).slice(0, 24).map((t) => ({
-      ...(t.id ? { id: t.id } : {}),
+      ...(t.id
+        ? {
+            id: t.id,
+          }
+        : {}),
       name: t.name ?? '',
       mode: t.mode === 'offline' ? 'offline' : 'online',
       credentials: (t.credentials ?? []).slice(0, 6),
@@ -123,11 +103,11 @@ function toStrictCmsPayload(source: SiteContent): StrictCmsPayload {
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw =
-      window.localStorage.getItem(SESSION_KEY) ??
-      window.localStorage.getItem('hsh.session');
+    const raw = window.localStorage.getItem(SESSION_KEY) ?? window.localStorage.getItem('hsh.session');
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { accessToken?: string };
+    const parsed = JSON.parse(raw) as {
+      accessToken?: string;
+    };
     return parsed.accessToken?.trim() || null;
   } catch {
     return null;
@@ -143,7 +123,7 @@ async function uploadCmsImageToBackend(file: File): Promise<string> {
   const formData = new FormData();
   formData.append('image', file);
 
-  const response = await fetch(`${getApiBaseV1()}/cms/image`, {
+  const response = await fetch(`${API_V1_BASE}/cms/image`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -163,13 +143,10 @@ async function uploadCmsImageToBackend(file: File): Promise<string> {
   };
 
   if (!response.ok) {
-    throw new Error(
-      data.message || `Gagal mengunggah gambar (HTTP ${response.status})`,
-    );
+    throw new Error(data.message || `Gagal mengunggah gambar (HTTP ${response.status})`);
   }
 
-  const resolvedUrl =
-    data.imageUrl ?? data.url ?? data.data?.imageUrl ?? data.data?.url ?? '';
+  const resolvedUrl = data.imageUrl ?? data.url ?? data.data?.imageUrl ?? data.data?.url ?? '';
 
   if (!resolvedUrl) {
     throw new Error('Server mengunggah gambar tetapi tidak mengembalikan URL gambar.');
@@ -179,35 +156,7 @@ async function uploadCmsImageToBackend(file: File): Promise<string> {
 }
 
 async function putCmsContentToBackend(payload: StrictCmsPayload): Promise<void> {
-  const token = getAccessToken();
-  if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin.');
-  }
-
-  const response = await fetch(`${getApiBaseV1()}/cms/content`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  const data = (await response.json().catch(() => ({}))) as {
-    message?: string;
-    errors?: string[];
-  };
-
-  if (!response.ok) {
-    const detail =
-      Array.isArray(data.errors) && data.errors.length > 0
-        ? ` (${data.errors[0]})`
-        : '';
-    throw new Error(
-      (data.message || `Gagal menyimpan konten CMS (HTTP ${response.status})`) + detail,
-    );
-  }
+  await apiPut('/cms/content', payload);
 }
 
 function cloneContent(source: SiteContent): SiteContent {
@@ -239,18 +188,13 @@ export const AdminCmsPage: React.FC = () => {
   const { role } = useAuth();
   const { content, loading, error, refreshContent } = useCms();
 
-  // Pilih Bagian Website
   const [selectedSection, setSelectedSection] = useState<WebsiteSectionKey>('hero');
 
-  // State draf lokal untuk Edit Teks, Gambar, Banner & Preview Website
   const [draft, setDraft] = useState<SiteContent>(() => cloneContent(content));
   const [showPreview, setShowPreview] = useState<boolean>(true);
   const [confirmPublish, setConfirmPublish] = useState<boolean>(false);
 
-  // Input bantu array teks
-  const [highlightsText, setHighlightsText] = useState<string>(
-    content.hero.highlights.join('\n'),
-  );
+  const [highlightsText, setHighlightsText] = useState<string>(content.hero.highlights.join('\n'));
 
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [publishing, setPublishing] = useState<boolean>(false);
@@ -282,10 +226,7 @@ export const AdminCmsPage: React.FC = () => {
     setPublishSuccess(null);
   }
 
-  function handleHeroFieldChange(
-    field: 'eyebrow' | 'title' | 'subtitle' | 'ctaLabel' | 'imageUrl',
-    value: string,
-  ) {
+  function handleHeroFieldChange(field: 'eyebrow' | 'title' | 'subtitle' | 'ctaLabel' | 'imageUrl', value: string) {
     setPublishSuccess(null);
     setLocalError(null);
     setDraft((prev) => ({
@@ -297,9 +238,7 @@ export const AdminCmsPage: React.FC = () => {
     }));
   }
 
-  async function handleHeroImageFileChange(
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) {
+  async function handleHeroImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -330,9 +269,7 @@ export const AdminCmsPage: React.FC = () => {
         'Gambar berhasil diunggah. Periksa preview lalu klik Publikasikan untuk menyimpan ke database.',
       );
     } catch (err) {
-      setLocalError(
-        err instanceof Error ? err.message : 'Gagal mengunggah gambar CMS.',
-      );
+      setLocalError(err instanceof Error ? err.message : 'Gagal mengunggah gambar CMS.');
     } finally {
       setUploadingImage(false);
     }
@@ -370,7 +307,10 @@ export const AdminCmsPage: React.FC = () => {
         ...nextPrograms[index],
         [field]: value,
       };
-      return { ...prev, programs: nextPrograms };
+      return {
+        ...prev,
+        programs: nextPrograms,
+      };
     });
   }
 
@@ -389,7 +329,10 @@ export const AdminCmsPage: React.FC = () => {
         ...nextPrograms[index],
         features,
       };
-      return { ...prev, programs: nextPrograms };
+      return {
+        ...prev,
+        programs: nextPrograms,
+      };
     });
   }
 
@@ -412,21 +355,19 @@ export const AdminCmsPage: React.FC = () => {
     }));
   }
 
-  function handleTutorChange(
-    index: number,
-    field: 'name' | 'mode',
-    value: string,
-  ) {
+  function handleTutorChange(index: number, field: 'name' | 'mode', value: string) {
     setPublishSuccess(null);
     setDraft((prev) => {
       const nextTutors = [...prev.tutors];
       if (!nextTutors[index]) return prev;
       nextTutors[index] = {
         ...nextTutors[index],
-        [field]:
-          field === 'mode' ? (value === 'offline' ? 'offline' : 'online') : value,
+        [field]: field === 'mode' ? (value === 'offline' ? 'offline' : 'online') : value,
       };
-      return { ...prev, tutors: nextTutors };
+      return {
+        ...prev,
+        tutors: nextTutors,
+      };
     });
   }
 
@@ -445,7 +386,10 @@ export const AdminCmsPage: React.FC = () => {
         ...nextTutors[index],
         credentials,
       };
-      return { ...prev, tutors: nextTutors };
+      return {
+        ...prev,
+        tutors: nextTutors,
+      };
     });
   }
 
@@ -468,10 +412,7 @@ export const AdminCmsPage: React.FC = () => {
     }));
   }
 
-  function handleContactFieldChange(
-    field: 'address' | 'whatsapp' | 'instagram',
-    value: string,
-  ) {
+  function handleContactFieldChange(field: 'address' | 'whatsapp' | 'instagram', value: string) {
     setPublishSuccess(null);
     setDraft((prev) => ({
       ...prev,
@@ -522,13 +463,13 @@ export const AdminCmsPage: React.FC = () => {
       await putCmsContentToBackend(strictPayload);
       await refreshContent();
       setConfirmPublish(false);
-      setPublishSuccess(
-        'Konten berhasil disimpan ke database. Landing Page telah ter-update.',
-      );
-    } catch (err) {
-      setLocalError(
-        err instanceof Error ? err.message : 'Gagal menyimpan konten CMS ke database.',
-      );
+      const msg = 'Konten berhasil disimpan ke database. Landing Page telah ter-update.';
+      setPublishSuccess(msg);
+      toast.success(msg);
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, 'Gagal menyimpan konten CMS ke database.');
+      setLocalError(errMsg);
+      toast.error(errMsg);
     } finally {
       setPublishing(false);
     }
@@ -537,46 +478,54 @@ export const AdminCmsPage: React.FC = () => {
   const previewHeroImage = safeImageUrl(draft.hero.imageUrl);
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6">
-      {/* Header CMS / Edit Konten */}
-      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              CMS / Edit Konten Landing Page
-            </h1>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Pilih bagian website, edit teks/gambar/banner, periksa preview, lalu publikasikan ke database.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="tabular-nums">
-            {(payloadSizeBytes / 1024).toFixed(1)} / 100 KB
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void refreshContent()}
-            disabled={isBusy}
-          >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
-            Muat Ulang
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleDiscardDraft}
-            disabled={isBusy}
-          >
-            <RotateCcw className="size-4" />
-            Reset Draf
-          </Button>
-        </div>
-      </div>
+    <div className="w-full space-y-6">
+      <PortalPageHeader
+        tag="Operasional"
+        title="Kelola Konten Landing Page"
+        badge={`${(payloadSizeBytes / 1024).toFixed(1)} / 100 KB`}
+        description="Pilih bagian website, edit teks/gambar/banner, periksa preview, lalu publikasikan ke database."
+        stats={[
+          {
+            label: 'Program Katalog',
+            value: draft.programs.length,
+          },
+          {
+            label: 'Pengajar / Laoshi',
+            value: draft.tutors.length,
+          },
+          {
+            label: 'Ukuran Payload',
+            value: `${(payloadSizeBytes / 1024).toFixed(1)} KB`,
+            tone: payloadSizeBytes > 90_000 ? 'warning' : 'default',
+          },
+        ]}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              onClick={() => void refreshContent()}
+              disabled={isBusy}
+            >
+              <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
+              Muat Ulang
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              onClick={handleDiscardDraft}
+              disabled={isBusy}
+            >
+              <RotateCcw className="size-4" />
+              Reset Draf
+            </Button>
+          </>
+        }
+      />
 
       {!isAdmin && (
         <Alert>
@@ -602,13 +551,10 @@ export const AdminCmsPage: React.FC = () => {
         </Alert>
       )}
 
-      {/* 1. PILIH BAGIAN WEBSITE */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">1. Pilih Bagian Website</CardTitle>
-          <CardDescription>
-            Pilih seksi Landing Page yang ingin Anda ubah.
-          </CardDescription>
+          <CardDescription>Pilih seksi Landing Page yang ingin Anda ubah.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <Button
@@ -646,21 +592,15 @@ export const AdminCmsPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* 2. EDIT TEKS, GAMBAR, BANNER + 3. PREVIEW WEBSITE */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Kolom Editor */}
         <div className="space-y-6 lg:col-span-7">
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
-                <PencilLine className="size-4 text-primary" />
-                <CardTitle className="text-base">
-                  2. Edit {SECTION_LABELS[selectedSection]}
-                </CardTitle>
+                <PencilLine className="text-primary size-4" />
+                <CardTitle className="text-base">2. Edit {SECTION_LABELS[selectedSection]}</CardTitle>
               </div>
-              <CardDescription>
-                Perubahan langsung tercermin pada Preview Website di samping.
-              </CardDescription>
+              <CardDescription>Perubahan langsung tercermin pada Preview Website di samping.</CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-4">
@@ -676,7 +616,7 @@ export const AdminCmsPage: React.FC = () => {
                         type="text"
                         value={draft.hero.eyebrow ?? ''}
                         onChange={(e) => handleHeroFieldChange('eyebrow', e.target.value)}
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
                     <div className="space-y-1">
@@ -688,7 +628,7 @@ export const AdminCmsPage: React.FC = () => {
                         type="text"
                         value={draft.hero.ctaLabel ?? ''}
                         onChange={(e) => handleHeroFieldChange('ctaLabel', e.target.value)}
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
                   </div>
@@ -702,7 +642,7 @@ export const AdminCmsPage: React.FC = () => {
                       type="text"
                       value={draft.hero.title}
                       onChange={(e) => handleHeroFieldChange('title', e.target.value)}
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm font-semibold"
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm font-semibold"
                     />
                   </div>
 
@@ -715,11 +655,11 @@ export const AdminCmsPage: React.FC = () => {
                       rows={3}
                       value={draft.hero.subtitle ?? ''}
                       onChange={(e) => handleHeroFieldChange('subtitle', e.target.value)}
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                     />
                   </div>
 
-                  <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
+                  <div className="bg-muted/20 space-y-2 rounded-xl border p-3">
                     <div className="space-y-1">
                       <label htmlFor="cms-hero-image-file" className="text-xs font-semibold">
                         Upload Foto Hero / Banner (JPG, PNG, WebP — maks. 4 MB)
@@ -731,10 +671,10 @@ export const AdminCmsPage: React.FC = () => {
                           accept="image/jpeg,image/png,image/webp"
                           disabled={!isAdmin || isBusy}
                           onChange={(e) => void handleHeroImageFileChange(e)}
-                          className="w-full rounded-lg border bg-background px-3 py-2 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary-foreground"
+                          className="bg-background file:bg-primary file:text-primary-foreground w-full rounded-lg border px-3 py-2 text-xs file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-xs file:font-medium"
                         />
                         {uploadingImage && (
-                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                          <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs">
                             <Upload className="size-3.5 animate-pulse" />
                             Mengunggah...
                           </span>
@@ -752,7 +692,7 @@ export const AdminCmsPage: React.FC = () => {
                         placeholder="https://... atau /images/hero.jpg"
                         value={draft.hero.imageUrl ?? ''}
                         onChange={(e) => handleHeroFieldChange('imageUrl', e.target.value)}
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
                   </div>
@@ -766,7 +706,7 @@ export const AdminCmsPage: React.FC = () => {
                       rows={4}
                       value={highlightsText}
                       onChange={(e) => handleHighlightsChange(e.target.value)}
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                     />
                   </div>
                 </div>
@@ -775,8 +715,9 @@ export const AdminCmsPage: React.FC = () => {
               {selectedSection === 'programs' && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      Daftar Program Kelas ({draft.programs.length}/12)
+                    <span className="text-muted-foreground text-xs font-semibold">
+                      Daftar Program Kelas ({draft.programs.length}
+                      /12)
                     </span>
                     <Button
                       type="button"
@@ -812,32 +753,28 @@ export const AdminCmsPage: React.FC = () => {
                           placeholder="Nama program *"
                           value={prog.name}
                           onChange={(e) => handleProgramChange(idx, 'name', e.target.value)}
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
                         <input
                           type="text"
                           placeholder="Tag / badge (opsional)"
                           value={prog.tag ?? ''}
                           onChange={(e) => handleProgramChange(idx, 'tag', e.target.value)}
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
                         <input
                           type="text"
                           placeholder="Label harga (contoh: Rp 850.000)"
                           value={prog.priceLabel ?? ''}
-                          onChange={(e) =>
-                            handleProgramChange(idx, 'priceLabel', e.target.value)
-                          }
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          onChange={(e) => handleProgramChange(idx, 'priceLabel', e.target.value)}
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
                         <input
                           type="text"
                           placeholder="Catatan harga (contoh: per bulan)"
                           value={prog.priceNote ?? ''}
-                          onChange={(e) =>
-                            handleProgramChange(idx, 'priceNote', e.target.value)
-                          }
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          onChange={(e) => handleProgramChange(idx, 'priceNote', e.target.value)}
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
                       </div>
 
@@ -845,10 +782,8 @@ export const AdminCmsPage: React.FC = () => {
                         rows={2}
                         placeholder="Deskripsi program"
                         value={prog.description ?? ''}
-                        onChange={(e) =>
-                          handleProgramChange(idx, 'description', e.target.value)
-                        }
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        onChange={(e) => handleProgramChange(idx, 'description', e.target.value)}
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
 
                       <textarea
@@ -856,7 +791,7 @@ export const AdminCmsPage: React.FC = () => {
                         placeholder="Fitur program (1 baris = 1 fitur, maks 10)"
                         value={(prog.features ?? []).join('\n')}
                         onChange={(e) => handleProgramFeaturesChange(idx, e.target.value)}
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
                   ))}
@@ -866,8 +801,9 @@ export const AdminCmsPage: React.FC = () => {
               {selectedSection === 'tutors' && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      Daftar Pengajar / Laoshi ({draft.tutors.length}/24)
+                    <span className="text-muted-foreground text-xs font-semibold">
+                      Daftar Pengajar / Laoshi ({draft.tutors.length}
+                      /24)
                     </span>
                     <Button
                       type="button"
@@ -903,12 +839,12 @@ export const AdminCmsPage: React.FC = () => {
                           placeholder="Nama pengajar *"
                           value={tut.name}
                           onChange={(e) => handleTutorChange(idx, 'name', e.target.value)}
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
                         <select
                           value={tut.mode}
                           onChange={(e) => handleTutorChange(idx, 'mode', e.target.value)}
-                          className="rounded-lg border bg-background px-3 py-2 text-sm"
+                          className="bg-background rounded-lg border px-3 py-2 text-sm"
                         >
                           <option value="online">online</option>
                           <option value="offline">offline</option>
@@ -920,7 +856,7 @@ export const AdminCmsPage: React.FC = () => {
                         placeholder="Kredensial / pengalaman (1 baris = 1 item, maks 6)"
                         value={(tut.credentials ?? []).join('\n')}
                         onChange={(e) => handleTutorCredentialsChange(idx, e.target.value)}
-                        className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                        className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
                   ))}
@@ -937,10 +873,8 @@ export const AdminCmsPage: React.FC = () => {
                       id="cms-contact-wa"
                       type="text"
                       value={draft.contact.whatsapp}
-                      onChange={(e) =>
-                        handleContactFieldChange('whatsapp', e.target.value)
-                      }
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      onChange={(e) => handleContactFieldChange('whatsapp', e.target.value)}
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -952,10 +886,8 @@ export const AdminCmsPage: React.FC = () => {
                       id="cms-contact-ig"
                       type="text"
                       value={draft.contact.instagram}
-                      onChange={(e) =>
-                        handleContactFieldChange('instagram', e.target.value)
-                      }
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      onChange={(e) => handleContactFieldChange('instagram', e.target.value)}
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -967,10 +899,8 @@ export const AdminCmsPage: React.FC = () => {
                       id="cms-contact-address"
                       rows={2}
                       value={draft.contact.address}
-                      onChange={(e) =>
-                        handleContactFieldChange('address', e.target.value)
-                      }
-                      className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                      onChange={(e) => handleContactFieldChange('address', e.target.value)}
+                      className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
                     />
                   </div>
                 </div>
@@ -979,27 +909,17 @@ export const AdminCmsPage: React.FC = () => {
           </Card>
         </div>
 
-        {/* Kolom Preview Website + 4. Publikasikan? */}
         <div className="space-y-6 lg:col-span-5">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <Eye className="size-4 text-primary" />
-                  <CardTitle className="text-base">
-                    3. Preview • {SECTION_LABELS[selectedSection]}
-                  </CardTitle>
+                  <Eye className="text-primary size-4" />
+                  <CardTitle className="text-base">3. Preview • {SECTION_LABELS[selectedSection]}</CardTitle>
                 </div>
-                <CardDescription>
-                  Menampilkan pratinjau bagian yang sedang dibuka di nomor 1.
-                </CardDescription>
+                <CardDescription>Menampilkan pratinjau bagian yang sedang dibuka di nomor 1.</CardDescription>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowPreview((p) => !p)}
-              >
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowPreview((p) => !p)}>
                 {showPreview ? 'Sembunyikan' : 'Tampilkan'}
               </Button>
             </CardHeader>
@@ -1007,22 +927,14 @@ export const AdminCmsPage: React.FC = () => {
             {showPreview && (
               <CardContent className="space-y-3">
                 {selectedSection === 'hero' && (
-                  <div className="space-y-3 rounded-2xl border bg-muted/20 p-4">
+                  <div className="bg-muted/20 space-y-3 rounded-2xl border p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      {draft.hero.eyebrow && (
-                        <Badge variant="outline">{draft.hero.eyebrow}</Badge>
-                      )}
-                      {draft.hero.ctaLabel && (
-                        <Badge variant="secondary">CTA: {draft.hero.ctaLabel}</Badge>
-                      )}
+                      {draft.hero.eyebrow && <Badge variant="outline">{draft.hero.eyebrow}</Badge>}
+                      {draft.hero.ctaLabel && <Badge variant="secondary">CTA: {draft.hero.ctaLabel}</Badge>}
                     </div>
-                    <h2 className="text-lg font-bold leading-snug text-primary">
-                      {draft.hero.title || 'Judul Hero'}
-                    </h2>
+                    <h2 className="text-primary text-lg leading-snug font-bold">{draft.hero.title || 'Judul Hero'}</h2>
                     {draft.hero.subtitle && (
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {draft.hero.subtitle}
-                      </p>
+                      <p className="text-muted-foreground text-xs leading-relaxed">{draft.hero.subtitle}</p>
                     )}
                     {previewHeroImage && (
                       <img
@@ -1044,37 +956,31 @@ export const AdminCmsPage: React.FC = () => {
                 {selectedSection === 'programs' && (
                   <div className="space-y-2.5">
                     {draft.programs.length === 0 ? (
-                      <div className="rounded-xl border bg-muted/20 p-4 text-xs text-muted-foreground">
+                      <div className="bg-muted/20 text-muted-foreground rounded-xl border p-4 text-xs">
                         Belum ada program kelas pada draf.
                       </div>
                     ) : (
                       draft.programs.map((prog, idx) => (
                         <div
                           key={prog.id || `prev-prog-${idx}`}
-                          className="space-y-1.5 rounded-xl border bg-muted/20 p-3.5 text-xs"
+                          className="bg-muted/20 space-y-1.5 rounded-xl border p-3.5 text-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="font-bold text-primary">
-                              {prog.name || `Program #${idx + 1}`}
-                            </span>
+                            <span className="text-primary font-bold">{prog.name || `Program #${idx + 1}`}</span>
                             {prog.tag && <Badge variant="secondary">{prog.tag}</Badge>}
                           </div>
 
                           {(prog.priceLabel || prog.priceNote) && (
-                            <div className="font-semibold text-foreground">
+                            <div className="text-foreground font-semibold">
                               {prog.priceLabel || '-'}
                               {prog.priceNote ? (
-                                <span className="ml-1 font-normal text-muted-foreground">
-                                  ({prog.priceNote})
-                                </span>
+                                <span className="text-muted-foreground ml-1 font-normal">({prog.priceNote})</span>
                               ) : null}
                             </div>
                           )}
 
                           {prog.description && (
-                            <p className="leading-relaxed text-muted-foreground">
-                              {prog.description}
-                            </p>
+                            <p className="text-muted-foreground leading-relaxed">{prog.description}</p>
                           )}
 
                           {prog.features && prog.features.length > 0 && (
@@ -1093,23 +999,21 @@ export const AdminCmsPage: React.FC = () => {
                 {selectedSection === 'tutors' && (
                   <div className="space-y-2.5">
                     {draft.tutors.length === 0 ? (
-                      <div className="rounded-xl border bg-muted/20 p-4 text-xs text-muted-foreground">
+                      <div className="bg-muted/20 text-muted-foreground rounded-xl border p-4 text-xs">
                         Belum ada data pengajar pada draf.
                       </div>
                     ) : (
                       draft.tutors.map((tut, idx) => (
                         <div
                           key={tut.id || `prev-tut-${idx}`}
-                          className="space-y-1 rounded-xl border bg-muted/20 p-3 text-xs"
+                          className="bg-muted/20 space-y-1 rounded-xl border p-3 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-primary">
-                              {tut.name || `Laoshi #${idx + 1}`}
-                            </span>
+                            <span className="text-primary font-semibold">{tut.name || `Laoshi #${idx + 1}`}</span>
                             <Badge variant="outline">{tut.mode}</Badge>
                           </div>
                           {tut.credentials && tut.credentials.length > 0 && (
-                            <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                            <ul className="text-muted-foreground space-y-0.5 text-[11px]">
                               {tut.credentials.map((cred, cIdx) => (
                                 <li key={`${cred}-${cIdx}`}>• {cred}</li>
                               ))}
@@ -1122,18 +1026,15 @@ export const AdminCmsPage: React.FC = () => {
                 )}
 
                 {selectedSection === 'contact' && (
-                  <div className="space-y-2 rounded-2xl border bg-muted/20 p-4 text-xs">
+                  <div className="bg-muted/20 space-y-2 rounded-2xl border p-4 text-xs">
                     <div>
-                      <span className="font-semibold">WhatsApp:</span>{' '}
-                      {draft.contact.whatsapp || '-'}
+                      <span className="font-semibold">WhatsApp:</span> {draft.contact.whatsapp || '-'}
                     </div>
                     <div>
-                      <span className="font-semibold">Instagram:</span>{' '}
-                      {draft.contact.instagram || '-'}
+                      <span className="font-semibold">Instagram:</span> {draft.contact.instagram || '-'}
                     </div>
                     <div>
-                      <span className="font-semibold">Alamat:</span>{' '}
-                      {draft.contact.address || '-'}
+                      <span className="font-semibold">Alamat:</span> {draft.contact.address || '-'}
                     </div>
                   </div>
                 )}
@@ -1141,7 +1042,6 @@ export const AdminCmsPage: React.FC = () => {
             )}
           </Card>
 
-          {/* 4. Publikasikan? */}
           <Card className="border-primary/40">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">4. Publikasikan?</CardTitle>
@@ -1152,37 +1052,19 @@ export const AdminCmsPage: React.FC = () => {
             <CardContent className="space-y-3">
               {!confirmPublish ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleNotPublishYet}
-                  >
+                  <Button type="button" variant="outline" size="sm" onClick={handleNotPublishYet}>
                     Tidak (Edit Lagi)
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!isAdmin || isBusy}
-                    onClick={() => setConfirmPublish(true)}
-                  >
+                  <Button type="button" size="sm" disabled={!isAdmin || isBusy} onClick={() => setConfirmPublish(true)}>
                     <Send className="size-4" />
                     Ya (Lanjut Simpan)
                   </Button>
                 </div>
               ) : (
                 <form onSubmit={(e) => void handlePublishToDatabase(e)} className="space-y-3">
-                  <p className="text-xs font-medium text-primary">
-                    Simpan perubahan draf ini ke Database sekarang?
-                  </p>
+                  <p className="text-primary text-xs font-medium">Simpan perubahan draf ini ke Database sekarang?</p>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleNotPublishYet}
-                      disabled={isBusy}
-                    >
+                    <Button type="button" variant="outline" size="sm" onClick={handleNotPublishYet} disabled={isBusy}>
                       Tidak, Kembali Edit
                     </Button>
                     <Button type="submit" size="sm" disabled={isBusy || !isAdmin}>

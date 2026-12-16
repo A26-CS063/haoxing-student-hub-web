@@ -1,9 +1,6 @@
 export type EnrollmentLearningMode = 'online' | 'offline';
 
-export type ScheduleConflictType =
-  | 'quota_full'
-  | 'duplicate_enrollment'
-  | 'student_schedule';
+export type ScheduleConflictType = 'quota_full' | 'duplicate_enrollment' | 'student_schedule';
 
 export interface ScheduleConflictDetail {
   conflictType: ScheduleConflictType;

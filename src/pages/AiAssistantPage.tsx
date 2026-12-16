@@ -1,55 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  ArrowUp,
+  Check,
   Clock,
+  Copy,
   History,
   Loader2,
   MessageSquarePlus,
   RefreshCw,
   RotateCcw,
-  Send,
   Trash2,
   TriangleAlert,
-} from "lucide-react";
+} from 'lucide-react';
 
-import { LevelRecommendation } from "@/components/ai/LevelRecommendation";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/context/AuthContext";
-import { askFaq } from "@/services/ai/aiService";
-import { faqService } from "@/services/faq/faqService";
-import { ApiError, type FaqResult } from "@/types/ai.type";
-import type { FaqHistoryListResponse, FaqQueryStatusType } from "@/types/faq.types";
+import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
+import { Pagination } from '@/components/portal/Pagination';
+import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
+import { StatusBadge } from '@/components/portal/StatusBadge';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
+import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
+import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from '@/components/ui/message-scroller';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
+import { useAuth } from '@/context/AuthContext';
+import { useFaqHistoryQuery, useFaqMutations } from '@/hooks/queries/useFaqQueries';
+import { getErrorMessage } from '@/lib/api/apiError';
+import { askFaq } from '@/services/ai/aiService';
+import { ApiError, type FaqResult } from '@/types/ai.type';
+import type { FaqHistoryRecord, FaqQueryStatusType } from '@/types/faq.types';
 
 const MAX_LENGTH = 500;
+
 const SLOW_AFTER_MS = 8_000;
 
 const EXAMPLES = [
-  "Berapa harga kelas HSK?",
-  "Kapan kelas dimulai?",
-  "Apa bedanya kelas online dan offline?",
-  "Apakah bisa refund?",
+  'Berapa harga kelas HSK?',
+  'Kapan kelas dimulai?',
+  'Apa bedanya kelas online dan offline?',
+  'Apakah bisa refund?',
 ];
 
-const INITIAL_HISTORY: FaqHistoryListResponse = {
-  histories: [],
-  summary: {
-    total: 0,
-    successCount: 0,
-    failedCount: 0,
-    averageResponseTimeMs: 0,
-  },
-  pagination: {
-    total: 0,
-    page: 1,
-    limit: 10,
-    totalPages: 1,
-  },
-};
+const THREAD_HEIGHT = 'h-[60svh] min-h-96';
 
-type ActiveTab = "ask" | "history";
+const SELECT_CLASS =
+  'border-input bg-background h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]';
+
+type ActiveTab = 'ask' | 'history';
 
 interface Entry {
   id: number;
@@ -57,486 +66,656 @@ interface Entry {
   result: FaqResult;
 }
 
+interface FailedTurn {
+  question: string;
+  message: string;
+}
+
 export default function AiAssistantPage() {
   const { session, role } = useAuth();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("ask");
+  const [activeTab, setActiveTab] = useState<ActiveTab>('ask');
 
-  // State tanya FAQ
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState('');
   const [entries, setEntries] = useState<Entry[]>([]);
+
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [failed, setFailed] = useState<FailedTurn | null>(null);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
+  const [elapsed, setElapsed] = useState(0);
+
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const nextId = useRef(1);
+  const copyTimer = useRef<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
-  // State riwayat FAQ dari backend
-  const [historyData, setHistoryData] = useState<FaqHistoryListResponse>(INITIAL_HISTORY);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-  const [historyError, setHistoryError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<FaqQueryStatusType | "">("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FaqQueryStatusType | ''>('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
+  const [deletingItem, setDeletingItem] = useState<FaqHistoryRecord | null>(null);
 
-  const loadHistories = useCallback(async () => {
-    if (!session) return;
-    setLoadingHistory(true);
-    setHistoryError(null);
-    try {
-      const res = await faqService.getHistories({
-        search,
-        status: statusFilter,
-        startDate,
-        endDate,
-        page,
-        limit: 10,
-      });
-      setHistoryData(res);
-    } catch (err) {
-      setHistoryError(
-        err instanceof Error ? err.message : "Gagal memuat riwayat FAQ."
-      );
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, [session, search, statusFilter, startDate, endDate, page]);
+  const historyParams = useMemo(
+    () => ({
+      search: search.trim() || undefined,
+      status: statusFilter || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      page,
+      limit: 10,
+    }),
+    [search, statusFilter, startDate, endDate, page],
+  );
 
-  useEffect(() => {
-    void loadHistories();
-  }, [loadHistories]);
+  const historyQuery = useFaqHistoryQuery(historyParams, Boolean(session));
+  const { deleteFaqHistory } = useFaqMutations();
 
-  // Tampilkan pesan "layanan sedang bangun" bila menunggu lama.
+  const historyData = historyQuery.data ?? {
+    histories: [],
+    summary: {
+      total: 0,
+      successCount: 0,
+      failedCount: 0,
+      averageResponseTimeMs: 0,
+    },
+    pagination: {
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    },
+  };
+  const loadingHistory = historyQuery.isLoading;
+  const historyError = historyQuery.isError ? getErrorMessage(historyQuery.error, 'Gagal memuat riwayat FAQ.') : null;
+
   useEffect(() => {
     if (!loading) {
-      setSlow(false);
+      setElapsed(0);
       return;
     }
-    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
-    return () => clearTimeout(timer);
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
   }, [loading]);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   async function submit(text: string) {
     const trimmed = text.trim();
     if (!session || !trimmed || loading) return;
-    setError(null);
+
+    setFailed(null);
+    setQuestion('');
+    setPendingQuestion(trimmed);
     setLoading(true);
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
     try {
       const result = await askFaq(session.accessToken, trimmed);
-      setEntries((prev) => [{ id: nextId.current++, question: trimmed, result }, ...prev]);
-      setQuestion("");
+
+      setEntries((prev) => [
+        ...prev,
+        {
+          id: nextId.current++,
+          question: trimmed,
+          result,
+        },
+      ]);
       setPage(1);
-      await loadHistories();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Terjadi kesalahan. Coba lagi.");
-      await loadHistories();
+      void historyQuery.refetch();
+    } catch (err: unknown) {
+      setFailed({
+        question: trimmed,
+        message: err instanceof ApiError ? err.message : 'Terjadi kesalahan. Coba lagi.',
+      });
+      void historyQuery.refetch();
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
+      setPendingQuestion(null);
     }
   }
 
-  async function handleDeleteHistory(faqId: string) {
-    setHistoryError(null);
-    try {
-      await faqService.deleteHistory(faqId);
-      await loadHistories();
-    } catch (err) {
-      setHistoryError(
-        err instanceof Error ? err.message : "Gagal menghapus riwayat FAQ."
-      );
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      formRef.current?.requestSubmit();
     }
+  }
+
+  async function handleCopy(id: number, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 2000);
+    } catch {}
+  }
+
+  function handleNewChat() {
+    setEntries([]);
+    setFailed(null);
+    setQuestion('');
+  }
+
+  async function handleConfirmDeleteHistory() {
+    if (!deletingItem) return;
+    await deleteFaqHistory.mutateAsync(deletingItem.faqId);
+    setDeletingItem(null);
   }
 
   function handleResetFilters() {
-    setSearch("");
-    setStatusFilter("");
-    setStartDate("");
-    setEndDate("");
+    setSearch('');
+    setStatusFilter('');
+    setStartDate('');
+    setEndDate('');
     setPage(1);
   }
 
   const hasActiveFilter = Boolean(search || statusFilter || startDate || endDate);
 
+  const hasThread = entries.length > 0 || pendingQuestion !== null || failed !== null;
+
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      {/* Header & Navigasi Tab */}
-      <div className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Asisten AI</h1>
-          <p className="text-sm text-muted-foreground">
-            Tanya seputar program, harga, dan jadwal, lalu pantau riwayat respons AI. Periksa kembali jawaban sebelum diteruskan ke calon siswa.
-          </p>
-        </div>
+    <div className="flex w-full flex-col">
+      <PortalPageHeader
+        tag="AI"
+        title="Asisten AI"
+        description="Tanya seputar program, harga, dan jadwal, lalu pantau riwayat respons AI. Periksa kembali jawaban sebelum diteruskan ke calon siswa."
+        stats={
+          activeTab === 'history'
+            ? [
+                {
+                  label: 'Total Kueri',
+                  value: historyData.summary.total,
+                },
+                {
+                  label: 'Berhasil',
+                  value: historyData.summary.successCount,
+                  tone: 'success',
+                },
+                {
+                  label: 'Gagal',
+                  value: historyData.summary.failedCount,
+                  tone: historyData.summary.failedCount > 0 ? 'danger' : 'default',
+                },
+                {
+                  label: 'Rata-rata Latensi',
+                  value: `${historyData.summary.averageResponseTimeMs} ms`,
+                },
+              ]
+            : undefined
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant={activeTab === 'ask' ? 'default' : 'outline'}
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              onClick={() => setActiveTab('ask')}
+            >
+              <MessageSquarePlus className="size-4" />
+              Tanya FAQ
+            </Button>
+            <Button
+              type="button"
+              variant={activeTab === 'history' ? 'default' : 'outline'}
+              size="sm"
+              className="h-9 rounded-lg px-3.5"
+              onClick={() => setActiveTab('history')}
+            >
+              <History className="size-4" />
+              Riwayat ({historyData.summary.total})
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex shrink-0 gap-2">
-          <Button
-            type="button"
-            variant={activeTab === "ask" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("ask")}
-          >
-            <MessageSquarePlus className="size-4" />
-            Tanya FAQ
-          </Button>
-          <Button
-            type="button"
-            variant={activeTab === "history" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("history")}
-          >
-            <History className="size-4" />
-            Riwayat ({historyData.summary.total})
-          </Button>
-        </div>
-      </div>
+      {activeTab === 'ask' && (
+        <section className="border-t">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6 md:px-10">
+            <div className="flex min-h-8 items-center justify-between gap-3">
+              {entries.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:text-foreground rounded-lg"
+                  onClick={handleNewChat}
+                  disabled={loading}
+                >
+                  <RotateCcw className="size-4" />
+                  Percakapan baru
+                </Button>
+              )}
+            </div>
 
-      {/* TAB 1: TANYA FAQ */}
-      {activeTab === "ask" && (
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Ajukan Pertanyaan</CardTitle>
-              <CardDescription>
-                Tekan <kbd className="rounded border px-1.5 py-0.5 text-xs">Ctrl</kbd> +{" "}
-                <kbd className="rounded border px-1.5 py-0.5 text-xs">Enter</kbd> untuk mengirim cepat.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submit(question);
-                }}
-                className="flex flex-col gap-3"
+            {hasThread ? (
+              // ---- Thread percakapan (Message Scroller menjaga posisi saat balasan masuk) ----
+              <MessageScrollerProvider autoScroll>
+                <MessageScroller className={`${THREAD_HEIGHT} border-y`}>
+                  <MessageScrollerViewport>
+                    <MessageScrollerContent className="gap-6 py-6">
+                      {entries.map(({ id, question: q, result }) => (
+                        <div key={id} className="flex flex-col gap-6">
+                          <MessageScrollerItem messageId={`q-${id}`} scrollAnchor>
+                            <Message align="end">
+                              <MessageContent>
+                                <Bubble align="end" variant="muted">
+                                  <BubbleContent>{q}</BubbleContent>
+                                </Bubble>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+
+                          <MessageScrollerItem messageId={`a-${id}`}>
+                            <Message>
+                              <MessageContent className="gap-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-muted-foreground inline-flex items-center gap-2 font-mono text-xs">
+                                    <span className="bg-primary size-1.5 rounded-[2px]" aria-hidden="true" />
+                                    asisten-haoxing
+                                  </span>
+                                  <Badge variant="outline" className="font-mono text-xs font-normal">
+                                    {result.mode === 'generative' ? 'Dijawab AI' : 'Mode cadangan'}
+                                  </Badge>
+                                </div>
+
+                                <p className="text-sm leading-relaxed whitespace-pre-wrap">{result.answer}</p>
+
+                                {result.mode === 'fallback' && (
+                                  <p className="text-muted-foreground text-xs">
+                                    AI generatif sedang tidak tersedia, jadi jawaban berupa kutipan data program.
+                                  </p>
+                                )}
+
+                                {result.sources.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-muted-foreground font-mono text-xs">Sumber</span>
+                                    {result.sources.map((s) => (
+                                      <Badge key={s} variant="outline" className="font-normal">
+                                        {s}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <MessageFooter>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-muted-foreground hover:text-foreground size-7"
+                                    aria-label="Salin jawaban"
+                                    title="Salin jawaban"
+                                    onClick={() => void handleCopy(id, result.answer)}
+                                  >
+                                    {copiedId === id ? <Check className="size-4" /> : <Copy className="size-4" />}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-muted-foreground hover:text-foreground size-7"
+                                    aria-label="Tanyakan lagi"
+                                    title="Tanyakan lagi"
+                                    disabled={loading}
+                                    onClick={() => void submit(q)}
+                                  >
+                                    <RotateCcw className="size-4" />
+                                  </Button>
+                                </MessageFooter>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+                        </div>
+                      ))}
+
+                      {pendingQuestion !== null && (
+                        <div className="flex flex-col gap-6">
+                          <MessageScrollerItem messageId="q-pending" scrollAnchor>
+                            <Message align="end">
+                              <MessageContent>
+                                <Bubble align="end" variant="muted">
+                                  <BubbleContent>{pendingQuestion}</BubbleContent>
+                                </Bubble>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+
+                          <MessageScrollerItem messageId="a-pending">
+                            <Message>
+                              <MessageContent className="gap-3">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <Marker role="status">
+                                    <MarkerIcon>
+                                      <Spinner />
+                                    </MarkerIcon>
+                                    <MarkerContent className="shimmer">
+                                      {slow ? 'Layanan AI sedang bangun, bisa sampai satu menit…' : 'Mencari jawaban…'}
+                                    </MarkerContent>
+                                  </Marker>
+                                  <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                                    {elapsed} dtk
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-col gap-2" aria-hidden="true">
+                                  <Skeleton className="h-3.5 w-11/12" />
+                                  <Skeleton className="h-3.5 w-9/12" />
+                                  <Skeleton className="h-3.5 w-6/12" />
+                                </div>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+                        </div>
+                      )}
+
+                      {failed !== null && (
+                        <div className="flex flex-col gap-6">
+                          <MessageScrollerItem messageId="q-failed" scrollAnchor>
+                            <Message align="end">
+                              <MessageContent>
+                                <Bubble align="end" variant="muted">
+                                  <BubbleContent>{failed.question}</BubbleContent>
+                                </Bubble>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+
+                          <MessageScrollerItem messageId="a-failed">
+                            <Message>
+                              <MessageContent className="gap-3">
+                                <Alert variant="destructive">
+                                  <TriangleAlert />
+                                  <AlertTitle>Pertanyaan belum terjawab</AlertTitle>
+                                  <AlertDescription>{failed.message}</AlertDescription>
+                                </Alert>
+                                <MessageFooter>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-lg"
+                                    disabled={loading}
+                                    onClick={() => void submit(failed.question)}
+                                  >
+                                    <RotateCcw className="size-4" />
+                                    Coba lagi
+                                  </Button>
+                                </MessageFooter>
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+                        </div>
+                      )}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+
+                  <MessageScrollerButton />
+                </MessageScroller>
+              </MessageScrollerProvider>
+            ) : (
+              // ---- Empty state: belum ada percakapan ----
+              <div
+                className={`${THREAD_HEIGHT} flex flex-col items-center justify-center gap-3 border-y px-6 text-center`}
               >
-                <label htmlFor="faq-question" className="sr-only">
-                  Pertanyaan
-                </label>
-                <Textarea
+                <span className="text-muted-foreground inline-flex items-center gap-2 font-mono text-xs">
+                  <span className="bg-primary size-1.5 rounded-[2px]" aria-hidden="true" />
+                  asisten-haoxing
+                </span>
+                <h2 className="font-heading text-2xl font-medium tracking-tighter text-balance md:text-3xl">
+                  Apa yang ingin Anda tanyakan?
+                </h2>
+                <p className="text-muted-foreground max-w-md text-sm leading-relaxed">
+                  Tanya seputar program, harga, dan jadwal. Ketik pertanyaan di bawah atau pilih salah satu saran.
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2" aria-label="Saran pertanyaan">
+              {EXAMPLES.map((example) => (
+                <Button
+                  key={example}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 rounded-lg"
+                  disabled={loading}
+                  onClick={() => void submit(example)}
+                >
+                  {example}
+                </Button>
+              ))}
+            </div>
+
+            <form
+              ref={formRef}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit(question);
+              }}
+            >
+              <label htmlFor="faq-question" className="sr-only">
+                Pertanyaan
+              </label>
+              <InputGroup>
+                <InputGroupTextarea
                   id="faq-question"
                   value={question}
                   maxLength={MAX_LENGTH}
                   placeholder="Contoh: Berapa harga HSK 2?"
                   disabled={loading}
                   onChange={(e) => setQuestion(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      void submit(question);
-                    }
-                  }}
+                  onKeyDown={handleKeyDown}
+                  className="p-3"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {question.length}/{MAX_LENGTH} karakter
+                <InputGroupAddon align="block-end">
+                  <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                    {question.length}/{MAX_LENGTH}
                   </span>
-                  <Button type="submit" disabled={loading || question.trim().length === 0}>
-                    {loading ? <Loader2 className="animate-spin" /> : <Send />}
-                    {loading ? "Mencari jawaban..." : "Tanya"}
-                  </Button>
-                </div>
-              </form>
 
-              <div className="border-t pt-3">
-                <p className="mb-2 text-xs font-medium text-muted-foreground">
-                  Contoh pertanyaan cepat:
-                </p>
-                <div className="flex flex-wrap gap-2" aria-label="Contoh pertanyaan">
-                  {EXAMPLES.map((example) => (
-                    <Button
-                      key={example}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={loading}
-                      onClick={() => void submit(example)}
-                    >
-                      {example}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+                  <InputGroupButton
+                    type="submit"
+                    size="icon-sm"
+                    variant="default"
+                    className="ml-auto rounded-lg"
+                    disabled={loading || question.trim().length === 0}
+                    aria-label="Kirim pertanyaan"
+                  >
+                    {loading ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </form>
 
-              {slow && (
-                <p className="rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground" role="status">
-                  Layanan AI sedang bangun, ini bisa memakan waktu sampai satu menit. Mohon tunggu.
-                </p>
+            <p className="text-muted-foreground text-center font-mono text-xs">Enter kirim · Shift+Enter baris baru</p>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'history' && (
+        <section className="border-t">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5 md:px-10">
+            <div>
+              <h2 className="font-heading text-lg font-medium tracking-tight">Daftar Riwayat Tersimpan</h2>
+              <p className="text-muted-foreground text-sm">
+                Filter riwayat berdasarkan kata kunci, status respons, atau rentang tanggal.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasActiveFilter && (
+                <Button type="button" variant="ghost" size="sm" className="rounded-lg" onClick={handleResetFilters}>
+                  <RotateCcw className="size-4" />
+                  Reset
+                </Button>
               )}
-            </CardContent>
-          </Card>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+                onClick={() => void historyQuery.refetch()}
+                disabled={historyQuery.isFetching}
+              >
+                <RefreshCw className={historyQuery.isFetching ? 'animate-spin' : ''} />
+                Muat Ulang
+              </Button>
+            </div>
+          </div>
 
-          {error && (
-            <Alert variant="destructive">
-              <TriangleAlert />
-              <AlertTitle>Pertanyaan belum terjawab</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+          <div className="grid gap-2.5 border-t px-6 py-4 sm:grid-cols-2 md:px-10 lg:grid-cols-4">
+            <Input
+              type="text"
+              placeholder="Cari pertanyaan / jawaban..."
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+              }}
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setPage(1);
+                setStatusFilter(e.target.value as FaqQueryStatusType | '');
+              }}
+              className={SELECT_CLASS}
+              aria-label="Filter status"
+            >
+              <option value="">Semua Status</option>
+              <option value="success">Berhasil (success)</option>
+              <option value="failed">Gagal (failed)</option>
+            </select>
+            <Input
+              type="date"
+              aria-label="Tanggal mulai"
+              value={startDate}
+              onChange={(e) => {
+                setPage(1);
+                setStartDate(e.target.value);
+              }}
+            />
+            <Input
+              type="date"
+              aria-label="Tanggal akhir"
+              value={endDate}
+              onChange={(e) => {
+                setPage(1);
+                setEndDate(e.target.value);
+              }}
+            />
+          </div>
 
-          {entries.length === 0 && !loading && !error && (
-            <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-              Belum ada jawaban di sesi ini. Ketik pertanyaan di atas atau klik salah satu contoh.
+          {historyError && (
+            <div className="px-6 pb-4 md:px-10">
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertTitle>Gagal memuat riwayat</AlertTitle>
+                <AlertDescription>{historyError}</AlertDescription>
+              </Alert>
             </div>
           )}
 
-          <div className="flex flex-col gap-4" aria-live="polite">
-            {entries.map(({ id, question: q, result }) => (
-              <Card key={id} className="gap-3 py-5">
-                <CardHeader className="pb-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardDescription>Pertanyaan</CardDescription>
-                    <Badge variant={result.mode === "generative" ? "secondary" : "outline"}>
-                      {result.mode === "generative" ? "Dijawab AI" : "Mode cadangan"}
-                    </Badge>
-                  </div>
-                  <CardTitle className="text-base">{q}</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{result.answer}</p>
-                  {result.mode === "fallback" && (
-                    <p className="text-xs text-muted-foreground">
-                      AI generatif sedang tidak tersedia, jadi jawaban berupa kutipan data program.
-                    </p>
-                  )}
-                  {result.sources.length > 0 && (
-                    <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-                      <p className="mb-1 font-semibold text-foreground">Sumber</p>
-                      <ul className="list-inside list-disc space-y-0.5">
-                        {result.sources.map((s) => (
-                          <li key={s}>{s}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* Sementara di sini untuk menguji integrasi. Pindahkan ke form pre-test siswa nanti. */}
-          {role === "admin" && <LevelRecommendation />}
-        </div>
-      )}
-
-      {/* TAB 2: RIWAYAT FAQ */}
-      {activeTab === "history" && (
-        <div className="flex flex-col gap-5">
-          {/* Ringkasan Metrik */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Card className="py-4">
-              <CardContent className="px-4">
-                <div className="text-xs text-muted-foreground">Total Kueri</div>
-                <div className="mt-1 text-2xl font-bold tabular-nums">{historyData.summary.total}</div>
-              </CardContent>
-            </Card>
-            <Card className="py-4">
-              <CardContent className="px-4">
-                <div className="text-xs text-muted-foreground">Berhasil</div>
-                <div className="mt-1 text-2xl font-bold tabular-nums">{historyData.summary.successCount}</div>
-              </CardContent>
-            </Card>
-            <Card className="py-4">
-              <CardContent className="px-4">
-                <div className="text-xs text-muted-foreground">Gagal</div>
-                <div className="mt-1 text-2xl font-bold tabular-nums">{historyData.summary.failedCount}</div>
-              </CardContent>
-            </Card>
-            <Card className="py-4">
-              <CardContent className="px-4">
-                <div className="text-xs text-muted-foreground">Rata-rata Latensi</div>
-                <div className="mt-1 text-2xl font-bold tabular-nums">
-                  {historyData.summary.averageResponseTimeMs} ms
+          <div className="divide-y border-t">
+            {loadingHistory ? (
+              Array.from({
+                length: 4,
+              }).map((_, idx) => (
+                <div key={`faq-skel-${idx}`} className="space-y-2 px-6 py-4 md:px-10">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-1/3" />
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">Daftar Riwayat Tersimpan</CardTitle>
-                <CardDescription>
-                  Filter riwayat berdasarkan kata kunci, status respons, atau rentang tanggal.
-                </CardDescription>
+              ))
+            ) : historyData.histories.length === 0 ? (
+              <div className="text-muted-foreground px-6 py-10 text-center text-sm md:px-10">
+                Tidak ada riwayat FAQ yang cocok.
               </div>
-              <div className="flex items-center gap-2">
-                {hasActiveFilter && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleResetFilters}
-                  >
-                    <RotateCcw className="size-4" />
-                    Reset
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void loadHistories()}
-                  disabled={loadingHistory}
+            ) : (
+              historyData.histories.map((item) => (
+                <div
+                  key={item.faqId}
+                  className="hover:bg-muted/40 flex flex-col justify-between gap-3 px-6 py-4 transition-colors sm:flex-row sm:items-start md:px-10"
                 >
-                  <RefreshCw className={loadingHistory ? "animate-spin" : ""} />
-                  Muat Ulang
-                </Button>
-              </div>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              {/* Filter Bar */}
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                <input
-                  type="text"
-                  placeholder="Cari pertanyaan / jawaban..."
-                  value={search}
-                  onChange={(e) => {
-                    setPage(1);
-                    setSearch(e.target.value);
-                  }}
-                  className="rounded-lg border bg-background px-3 py-2 text-sm"
-                />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStatusFilter(e.target.value as FaqQueryStatusType | "");
-                  }}
-                  className="rounded-lg border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Semua Status</option>
-                  <option value="success">Berhasil (success)</option>
-                  <option value="failed">Gagal (failed)</option>
-                </select>
-                <input
-                  type="date"
-                  aria-label="Tanggal mulai"
-                  value={startDate}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStartDate(e.target.value);
-                  }}
-                  className="rounded-lg border bg-background px-3 py-2 text-sm"
-                />
-                <input
-                  type="date"
-                  aria-label="Tanggal akhir"
-                  value={endDate}
-                  onChange={(e) => {
-                    setPage(1);
-                    setEndDate(e.target.value);
-                  }}
-                  className="rounded-lg border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              {historyError && (
-                <Alert variant="destructive">
-                  <TriangleAlert />
-                  <AlertTitle>Gagal memuat riwayat</AlertTitle>
-                  <AlertDescription>{historyError}</AlertDescription>
-                </Alert>
-              )}
-
-              {/* Daftar Item Riwayat */}
-              <div className="divide-y rounded-xl border">
-                {loadingHistory ? (
-                  <div className="p-6 text-center text-sm text-muted-foreground">
-                    Memuat riwayat FAQ...
-                  </div>
-                ) : historyData.histories.length === 0 ? (
-                  <div className="p-6 text-center text-sm text-muted-foreground">
-                    Tidak ada riwayat FAQ yang cocok.
-                  </div>
-                ) : (
-                  historyData.histories.map((item) => (
-                    <div
-                      key={item.faqId}
-                      className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-start"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">{item.pertanyaan}</span>
-                          <Badge variant={item.status === "success" ? "secondary" : "outline"}>
-                            {item.status}
-                          </Badge>
-                          {item.mode && <Badge variant="outline">{item.mode}</Badge>}
-                        </div>
-
-                        {item.status === "success" ? (
-                          <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                            {item.jawaban ?? "-"}
-                          </p>
-                        ) : (
-                          <p className="text-xs font-medium text-destructive">
-                            {item.errorMessage ?? "Gagal memproses permintaan"}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="size-3" />
-                            {new Date(item.createdAt).toLocaleString("id-ID")}
-                          </span>
-                          {item.responseTimeMs !== null && (
-                            <span>• {item.responseTimeMs} ms</span>
-                          )}
-                          {item.requestedByEmail && (
-                            <span>• {item.requestedByEmail}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {role === "admin" && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleDeleteHistory(item.faqId)}
-                          className="shrink-0 text-destructive hover:text-destructive"
-                        >
-                          <Trash2 className="size-4" />
-                          Hapus
-                        </Button>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{item.pertanyaan}</span>
+                      <StatusBadge tone={item.status === 'success' ? 'success' : 'danger'}>{item.status}</StatusBadge>
+                      {item.mode && (
+                        <Badge variant="outline" className="font-mono text-xs font-normal">
+                          {item.mode}
+                        </Badge>
                       )}
                     </div>
-                  ))
-                )}
-              </div>
 
-              {/* Paginasi */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-                <span>
-                  Halaman {historyData.pagination.page} dari {historyData.pagination.totalPages} ({historyData.pagination.total} riwayat)
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Sebelumnya
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={page >= historyData.pagination.totalPages}
-                    onClick={() =>
-                      setPage((p) => Math.min(historyData.pagination.totalPages, p + 1))
-                    }
-                  >
-                    Berikutnya
-                  </Button>
+                    {item.status === 'success' ? (
+                      <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+                        {item.jawaban ?? '-'}
+                      </p>
+                    ) : (
+                      <p className="text-destructive text-xs font-medium">
+                        {item.errorMessage ?? 'Gagal memproses permintaan'}
+                      </p>
+                    )}
+
+                    <div className="text-muted-foreground flex flex-wrap items-center gap-2 font-mono text-xs">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3" />
+                        {new Date(item.createdAt).toLocaleString('id-ID')}
+                      </span>
+                      {item.responseTimeMs !== null && <span>• {item.responseTimeMs} ms</span>}
+                      {item.requestedByEmail && <span>• {item.requestedByEmail}</span>}
+                    </div>
+                  </div>
+
+                  {role === 'admin' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeletingItem(item)}
+                      className="text-destructive hover:text-destructive shrink-0 rounded-lg"
+                    >
+                      <Trash2 className="size-4" />
+                      Hapus
+                    </Button>
+                  )}
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+              ))
+            )}
+          </div>
+
+          <Pagination
+            page={historyData.pagination.page}
+            totalPages={historyData.pagination.totalPages}
+            totalItems={historyData.pagination.total}
+            itemLabel="riwayat"
+            onPageChange={setPage}
+            disabled={loadingHistory}
+            className="border-t"
+          />
+        </section>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deletingItem)}
+        onOpenChange={(open) => !open && setDeletingItem(null)}
+        title="Hapus Riwayat FAQ"
+        description="Yakin ingin menghapus riwayat pertanyaan FAQ ini?"
+        isDeleting={deleteFaqHistory.isPending}
+        onConfirm={handleConfirmDeleteHistory}
+      />
     </div>
   );
 }

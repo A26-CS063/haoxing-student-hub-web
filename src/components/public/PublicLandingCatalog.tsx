@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
+import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
+import { StatusBadge } from '@/components/portal/StatusBadge';
 import { usePublicCatalog } from '@/hooks/usePublicCatalog';
 import { publicService } from '@/services/public/publicService';
+import type { PublicClassItem } from '@/types/public.types';
 
 function formatRupiah(value: string | number | null | undefined): string {
   const num = typeof value === 'number' ? value : Number(value ?? 0);
@@ -13,15 +16,71 @@ function formatRupiah(value: string | number | null | undefined): string {
 }
 
 export const PublicLandingCatalog: React.FC = () => {
-  const programFilter = useMemo(() => ({ isActive: 'true' as const }), []);
-  const classFilter = useMemo(() => ({ page: 1, limit: 12 }), []);
-
-  const { programs, classes, loading, error, reload } = usePublicCatalog(
-    programFilter,
-    classFilter
+  const programFilter = useMemo(
+    () => ({
+      isActive: 'true' as const,
+    }),
+    [],
+  );
+  const classFilter = useMemo(
+    () => ({
+      page: 1,
+      limit: 12,
+    }),
+    [],
   );
 
-  // Form tanya FAQ publik
+  const { programs, classes, loading, error, reload } = usePublicCatalog(programFilter, classFilter);
+
+  const classColumns = useMemo<DataTableColumn<PublicClassItem>[]>(
+    () => [
+      {
+        key: 'program',
+        header: 'Program & Kelompok',
+        skeletonWidthClass: 'w-40',
+        render: (cls) => (
+          <div>
+            <div className="text-foreground font-medium">{cls.program.programName}</div>
+            <div className="text-muted-foreground text-xs">{cls.groupName}</div>
+          </div>
+        ),
+      },
+      {
+        key: 'period',
+        header: 'Periode',
+        skeletonWidthClass: 'w-24',
+        render: (cls) => <span className="text-muted-foreground">{cls.period.month}</span>,
+      },
+      {
+        key: 'time',
+        header: 'Jam',
+        skeletonWidthClass: 'w-28',
+        render: (cls) => (
+          <span className="text-foreground font-mono text-xs tabular-nums">
+            {cls.startTime} – {cls.endTime}
+          </span>
+        ),
+      },
+      {
+        key: 'teacher',
+        header: 'Pengajar',
+        skeletonWidthClass: 'w-32',
+        render: (cls) => <span className="text-foreground">{cls.teacher.name}</span>,
+      },
+      {
+        key: 'quota',
+        header: 'Kuota',
+        skeletonWidthClass: 'w-24',
+        render: (cls) => (
+          <StatusBadge tone={cls.isFull ? 'danger' : 'success'}>
+            {cls.isFull ? 'Penuh' : `Sisa ${cls.remainingQuota}`}
+          </StatusBadge>
+        ),
+      },
+    ],
+    [],
+  );
+
   const [question, setQuestion] = useState('');
   const [senderName, setSenderName] = useState('');
   const [senderEmail, setSenderEmail] = useState('');
@@ -40,15 +99,21 @@ export const PublicLandingCatalog: React.FC = () => {
     try {
       await publicService.askFaq({
         question: question.trim(),
-        ...(senderName.trim() ? { name: senderName.trim() } : {}),
-        ...(senderEmail.trim() ? { email: senderEmail.trim() } : {}),
+        ...(senderName.trim()
+          ? {
+              name: senderName.trim(),
+            }
+          : {}),
+        ...(senderEmail.trim()
+          ? {
+              email: senderEmail.trim(),
+            }
+          : {}),
       });
       setQuestion('');
       setFaqSuccess('Pertanyaan berhasil dikirim. Tim kami akan segera menindaklanjuti.');
     } catch (err) {
-      setFaqError(
-        err instanceof Error ? err.message : 'Gagal mengirim pertanyaan FAQ'
-      );
+      setFaqError(err instanceof Error ? err.message : 'Gagal mengirim pertanyaan FAQ');
     } finally {
       setSubmittingFaq(false);
     }
@@ -56,28 +121,25 @@ export const PublicLandingCatalog: React.FC = () => {
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-10 px-4 py-10">
-      {/* Katalog Program Aktif */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Program Kursus Aktif
-            </h2>
-            <p className="text-sm text-muted-foreground">
+            <h2 className="text-foreground text-2xl font-semibold tracking-tight">Program Kursus Aktif</h2>
+            <p className="text-muted-foreground text-sm">
               Pilihan program bahasa Mandarin sesuai level dan kebutuhan belajar.
             </p>
           </div>
           <button
             type="button"
             onClick={() => void reload()}
-            className="rounded-lg border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/50"
+            className="bg-background text-foreground hover:bg-muted/50 rounded-lg border px-3 py-1.5 text-xs font-medium"
           >
             Segarkan Katalog
           </button>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive">
+          <div className="border-destructive/30 bg-destructive/10 text-destructive rounded-xl border p-3.5 text-sm">
             {error}
           </div>
         )}
@@ -85,14 +147,11 @@ export const PublicLandingCatalog: React.FC = () => {
         {loading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="h-40 animate-pulse rounded-xl border bg-muted/30 p-5"
-              />
+              <div key={n} className="bg-muted/30 h-40 animate-pulse rounded-xl border p-5" />
             ))}
           </div>
         ) : programs.length === 0 ? (
-          <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+          <div className="bg-card text-muted-foreground rounded-xl border p-6 text-sm">
             Belum ada program aktif yang tersedia saat ini.
           </div>
         ) : (
@@ -100,25 +159,23 @@ export const PublicLandingCatalog: React.FC = () => {
             {programs.map((prog) => (
               <div
                 key={prog.programId}
-                className="flex flex-col justify-between rounded-xl border bg-card p-5 shadow-xs"
+                className="bg-card flex flex-col justify-between rounded-xl border p-5 shadow-xs"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                    <span className="bg-muted text-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
                       {prog.levelCode}
                     </span>
-                    <span className="text-xs text-muted-foreground">{prog.programType}</span>
+                    <span className="text-muted-foreground text-xs">{prog.programType}</span>
                   </div>
-                  <h3 className="text-base font-semibold text-foreground">
-                    {prog.programName}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
+                  <h3 className="text-foreground text-base font-semibold">{prog.programName}</h3>
+                  <p className="text-muted-foreground text-xs">
                     Mode: {prog.availableModes} · {prog.sessionCount} pertemuan
                     {prog.requiresPretest ? ' · Perlu Pre-test' : ''}
                   </p>
                 </div>
 
-                <div className="mt-4 border-t pt-3 text-base font-bold tabular-nums text-foreground">
+                <div className="text-foreground mt-4 border-t pt-3 text-base font-bold tabular-nums">
                   {formatRupiah(prog.priceIdr)}
                 </div>
               </div>
@@ -127,78 +184,27 @@ export const PublicLandingCatalog: React.FC = () => {
         )}
       </div>
 
-      {/* Jadwal Kelas Aktif */}
       <div className="space-y-4">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            Jadwal Kelas Tersedia
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Pantau jam belajar, pengajar, dan ketersediaan kuota kelas.
-          </p>
+          <h2 className="text-foreground text-xl font-semibold tracking-tight">Jadwal Kelas Tersedia</h2>
+          <p className="text-muted-foreground text-sm">Pantau jam belajar, pengajar, dan ketersediaan kuota kelas.</p>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="p-3">Program & Kelompok</th>
-                <th className="p-3">Periode</th>
-                <th className="p-3">Jam</th>
-                <th className="p-3">Pengajar</th>
-                <th className="p-3">Kuota</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="p-5 text-center text-muted-foreground">
-                    Memuat jadwal kelas...
-                  </td>
-                </tr>
-              ) : classes.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-5 text-center text-muted-foreground">
-                    Belum ada jadwal kelas aktif.
-                  </td>
-                </tr>
-              ) : (
-                classes.map((cls) => (
-                  <tr key={cls.classId} className="hover:bg-muted/20">
-                    <td className="p-3">
-                      <div className="font-medium text-foreground">
-                        {cls.program.programName}
-                      </div>
-                      <div className="text-xs text-muted-foreground">{cls.groupName}</div>
-                    </td>
-                    <td className="p-3 text-muted-foreground">{cls.period.month}</td>
-                    <td className="p-3 tabular-nums text-foreground">
-                      {cls.startTime} – {cls.endTime}
-                    </td>
-                    <td className="p-3 text-foreground">{cls.teacher.name}</td>
-                    <td className="p-3">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                          cls.isFull
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {cls.isFull ? 'Penuh' : `Sisa ${cls.remainingQuota}`}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={classColumns}
+          data={classes}
+          getRowKey={(cls) => cls.classId}
+          isLoading={loading}
+          isError={Boolean(error)}
+          errorMessage={error}
+          onRetry={() => void reload()}
+          emptyMessage="Belum ada jadwal kelas aktif."
+        />
       </div>
 
-      {/* Form Tanya FAQ Publik */}
-      <div className="rounded-xl border bg-card p-6 shadow-xs">
-        <h2 className="text-lg font-semibold text-foreground">Punya Pertanyaan?</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <div className="bg-card rounded-xl border p-6 shadow-xs">
+        <h2 className="text-foreground text-lg font-semibold">Punya Pertanyaan?</h2>
+        <p className="text-muted-foreground mt-1 text-sm">
           Kirim pertanyaan seputar program, jadwal, atau pendaftaran.
         </p>
 
@@ -209,14 +215,14 @@ export const PublicLandingCatalog: React.FC = () => {
               value={senderName}
               onChange={(e) => setSenderName(e.target.value)}
               placeholder="Nama Anda (opsional)"
-              className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
+              className="bg-background text-foreground rounded-lg border px-3 py-2 text-sm"
             />
             <input
               type="email"
               value={senderEmail}
               onChange={(e) => setSenderEmail(e.target.value)}
               placeholder="Email Anda (opsional)"
-              className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
+              className="bg-background text-foreground rounded-lg border px-3 py-2 text-sm"
             />
           </div>
 
@@ -226,18 +232,16 @@ export const PublicLandingCatalog: React.FC = () => {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Tulis pertanyaan Anda di sini..."
-            className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground"
+            className="bg-background text-foreground w-full rounded-lg border px-3 py-2 text-sm"
           />
 
-          {faqError && <p className="text-xs font-medium text-destructive">{faqError}</p>}
-          {faqSuccess && (
-            <p className="text-xs font-medium text-emerald-700">{faqSuccess}</p>
-          )}
+          {faqError && <p className="text-destructive text-xs font-medium">{faqError}</p>}
+          {faqSuccess && <p className="text-xs font-medium text-emerald-700">{faqSuccess}</p>}
 
           <button
             type="submit"
             disabled={submittingFaq}
-            className="rounded-lg border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            className="border-primary bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-40"
           >
             {submittingFaq ? 'Mengirim...' : 'Kirim Pertanyaan'}
           </button>

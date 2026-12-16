@@ -7,10 +7,7 @@ import type {
   PublicProgramsQueryParams,
 } from '@/types/public.types';
 
-export function usePublicCatalog(
-  programParams?: PublicProgramsQueryParams,
-  classParams?: PublicClassesQueryParams
-) {
+export function usePublicCatalog(programParams?: PublicProgramsQueryParams, classParams?: PublicClassesQueryParams) {
   const [programs, setPrograms] = useState<PublicProgramItem[]>([]);
   const [classes, setClasses] = useState<PublicClassItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -27,9 +24,7 @@ export function usePublicCatalog(
       setPrograms(progRes);
       setClasses(clsRes.classes);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Gagal memuat katalog program & jadwal kelas'
-      );
+      setError(err instanceof Error ? err.message : 'Gagal memuat katalog program & jadwal kelas');
     } finally {
       setLoading(false);
     }

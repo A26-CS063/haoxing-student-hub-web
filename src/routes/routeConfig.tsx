@@ -1,153 +1,147 @@
-import type { ComponentType } from "react";
+import type { ComponentType } from 'react';
 import {
   BookOpen,
   CalendarCheck,
   CalendarRange,
   ClipboardCheck,
+  Gauge,
   Globe,
   GraduationCap,
   LayoutDashboard,
+  MessageCircleCode,
   MessageSquareQuote,
-  Sparkles,
   Wallet,
   type LucideIcon,
-} from "lucide-react";
+} from 'lucide-react';
 
-import AiAssistantPage from "@/pages/AiAssistantPage";
-import AssessmentsPage from "@/pages/AssessmentsPage";
-import ClassesPage from "@/pages/ClassesPage";
-import CmsPage from "@/pages/AdminCmsPage";
-import DashboardPage from "@/pages/DashboardPage";
-import EnrollmentsPage from "@/pages/EnrollmentsPage";
-import FinancePage from "@/pages/FinancePage";
-import ProgramsPage from "@/pages/ProgramsPage";
-import ReviewsPage from "@/pages/ReviewsPage";
-import StudentsPage from "@/pages/StudentsPage";
-import type { Role } from "@/types/auth.type";
+import AiAssistantPage from '@/pages/AiAssistantPage';
+import AssessmentsPage from '@/pages/AssessmentsPage';
+import ClassesPage from '@/pages/ClassesPage';
+import CmsPage from '@/pages/AdminCmsPage';
+import DashboardPage from '@/pages/DashboardPage';
+import EnrollmentsPage from '@/pages/EnrollmentsPage';
+import FinancePage from '@/pages/FinancePage';
+import LevelRecommendationPage from '@/pages/LevelRecommendationPage';
+import ProgramsPage from '@/pages/ProgramsPage';
+import ReviewsPage from '@/pages/ReviewsPage';
+import StudentsPage from '@/pages/StudentsPage';
+import type { Role } from '@/types/auth.type';
 
-export type NavGroup =
-  | "Utama"
-  | "Akademik & Siswa"
-  | "Operasional"
-  | "Sistem";
+export type NavGroup = 'Utama' | 'Akademik & Siswa' | 'Operasional' | 'AI';
 
-export const NAV_GROUP_ORDER: NavGroup[] = [
-  "Utama",
-  "Akademik & Siswa",
-  "Operasional",
-  "Sistem",
-];
+export const NAV_GROUP_ORDER: NavGroup[] = ['Utama', 'Akademik & Siswa', 'Operasional', 'AI'];
 
 export interface AppRoute {
   path: string;
   label: string;
   group: NavGroup;
   icon: LucideIcon;
-  /** Peran yang boleh membuka halaman ini. Menu di sidebar mengikuti daftar ini. */
+
   roles: Role[];
   component: ComponentType;
 }
 
-/**
- * Normalisasi nilai peran dari sesi/backend ke nilai kanonis Role ("admin" | "owner").
- */
 export function normalizeAppRole(rawRole?: string | null): Role {
-  const normalized = String(rawRole ?? "").trim().toLowerCase();
-  if (normalized === "owner" || normalized === "pemilik") {
-    return "owner";
+  const normalized = String(rawRole ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'owner' || normalized === 'pemilik') {
+    return 'owner';
   }
-  return "admin";
+  return 'admin';
 }
 
-/**
- * Admin memiliki hak operasional (baca & tulis data), sedangkan Owner fokus pada baca & pemantauan.
- */
 export function canWriteRole(rawRole?: string | null): boolean {
-  return normalizeAppRole(rawRole) === "admin";
+  return normalizeAppRole(rawRole) === 'admin';
 }
 
-/**
- * SATU SUMBER KEBENARAN untuk rute, grup menu, dan akses peran.
- */
 export const APP_ROUTES: AppRoute[] = [
   {
-    path: "/portal",
-    label: "Beranda",
-    group: "Utama",
+    path: '/portal',
+    label: 'Beranda',
+    group: 'Utama',
     icon: LayoutDashboard,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: DashboardPage,
   },
   {
-    path: "/portal/siswa",
-    label: "Data siswa",
-    group: "Akademik & Siswa",
+    path: '/portal/siswa',
+    label: 'Data siswa',
+    group: 'Akademik & Siswa',
     icon: GraduationCap,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: StudentsPage,
   },
   {
-    path: "/portal/pendaftaran-kelas",
-    label: "Pendaftaran kelas",
-    group: "Akademik & Siswa",
+    path: '/portal/pendaftaran-kelas',
+    label: 'Pendaftaran kelas',
+    group: 'Akademik & Siswa',
     icon: CalendarCheck,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: EnrollmentsPage,
   },
   {
-    path: "/portal/kelas",
-    label: "Jadwal kelas",
-    group: "Akademik & Siswa",
+    path: '/portal/kelas',
+    label: 'Jadwal kelas',
+    group: 'Akademik & Siswa',
     icon: CalendarRange,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: ClassesPage,
   },
   {
-    path: "/portal/penilaian",
-    label: "Penilaian",
-    group: "Akademik & Siswa",
+    path: '/portal/penilaian',
+    label: 'Penilaian',
+    group: 'Akademik & Siswa',
     icon: ClipboardCheck,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: AssessmentsPage,
   },
   {
-    path: "/portal/program",
-    label: "Program & jadwal",
-    group: "Akademik & Siswa",
+    path: '/portal/program',
+    label: 'Program & jadwal',
+    group: 'Akademik & Siswa',
     icon: BookOpen,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: ProgramsPage,
   },
   {
-    path: "/portal/keuangan",
-    label: "Keuangan",
-    group: "Operasional",
+    path: '/portal/keuangan',
+    label: 'Keuangan',
+    group: 'Operasional',
     icon: Wallet,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: FinancePage,
   },
   {
-    path: "/portal/ulasan",
-    label: "Ulasan siswa",
-    group: "Operasional",
+    path: '/portal/ulasan',
+    label: 'Ulasan siswa',
+    group: 'Operasional',
     icon: MessageSquareQuote,
-    roles: ["admin", "owner"],
+    roles: ['admin', 'owner'],
     component: ReviewsPage,
   },
   {
-    path: "/portal/asisten-ai",
-    label: "Asisten AI",
-    group: "Sistem",
-    icon: Sparkles,
-    roles: ["admin", "owner"],
+    path: '/portal/asisten-ai',
+    label: 'Asisten AI',
+    group: 'AI',
+    icon: MessageCircleCode,
+    roles: ['admin', 'owner'],
     component: AiAssistantPage,
   },
   {
-    path: "/portal/cms",
-    label: "Kelola website",
-    group: "Sistem",
+    path: '/portal/rekomendasi-level',
+    label: 'Rekomendasi level',
+    group: 'AI',
+    icon: Gauge,
+    roles: ['admin'],
+    component: LevelRecommendationPage,
+  },
+  {
+    path: '/portal/cms',
+    label: 'Kelola website',
+    group: 'Operasional',
     icon: Globe,
-    roles: ["admin"],
+    roles: ['admin'],
     component: CmsPage,
   },
 ];

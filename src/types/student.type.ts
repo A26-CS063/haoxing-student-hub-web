@@ -1,28 +1,22 @@
-export const STUDENT_STATUSES = [
-  "calon",
-  "terdaftar",
-  "aktif",
-  "selesai",
-  "batal",
-] as const;
+export const STUDENT_STATUSES = ['calon', 'terdaftar', 'aktif', 'selesai', 'batal'] as const;
 
 export type StudentStatus = (typeof STUDENT_STATUSES)[number];
 
 export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
-  calon: "Calon",
-  terdaftar: "Terdaftar",
-  aktif: "Aktif",
-  selesai: "Selesai",
-  batal: "Batal",
+  calon: 'Calon',
+  terdaftar: 'Terdaftar',
+  aktif: 'Aktif',
+  selesai: 'Selesai',
+  batal: 'Batal',
 };
 
-export const STUDY_MODES = ["online", "offline", "paket"] as const;
+export const STUDY_MODES = ['online', 'offline', 'paket'] as const;
 export type StudyMode = (typeof STUDY_MODES)[number];
 
 export const STUDY_MODE_LABEL: Record<StudyMode, string> = {
-  online: "Online",
-  offline: "Offline",
-  paket: "Paket",
+  online: 'Online',
+  offline: 'Offline',
+  paket: 'Paket',
 };
 
 export interface StudentEnrollmentSummary {
@@ -78,10 +72,9 @@ export interface StudentAssessmentSummary {
 }
 
 export interface Student {
-  /** Primary identifier di backend (contoh: HX-26101) */
   id: string;
   studentId: string;
-  studentCode: string; // contoh: HX-2026-0001
+  studentCode: string;
   fullName: string;
   phone: string;
   city: string | null;
@@ -92,11 +85,10 @@ export interface Student {
   recommendedHsk: string | null;
   isArchived: boolean;
   notes: string | null;
-  registeredAt: string; // ISO string / YYYY-MM-DD
+  registeredAt: string;
   updatedAt: string;
   archivedAt: string | null;
 
-  /** Field turunan/kompatibilitas UI */
   program: string;
   mode: StudyMode;
   level: string | null;
@@ -104,7 +96,6 @@ export interface Student {
   listeningScore: number | null;
   grammarScore: number | null;
 
-  /** Detail opsional dari GET /students/:id */
   assessments?: StudentAssessmentSummary[];
   enrolledClasses?: StudentEnrollmentSummary[];
 }
@@ -118,20 +109,14 @@ export interface StudentStatusSummary {
   batal: number;
 }
 
-export type StudentSortField =
-  | "studentCode"
-  | "fullName"
-  | "program"
-  | "level"
-  | "status"
-  | "registeredAt";
+export type StudentSortField = 'studentCode' | 'fullName' | 'program' | 'level' | 'status' | 'registeredAt';
 
 export interface StudentQuery {
   page: number;
   pageSize: number;
   search?: string;
   sortField?: StudentSortField;
-  sortDir?: "asc" | "desc";
+  sortDir?: 'asc' | 'desc';
   status?: StudentStatus | StudentStatus[];
   program?: string;
   mode?: StudyMode;

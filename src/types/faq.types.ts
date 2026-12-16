@@ -54,8 +54,8 @@ export interface FaqHistoryQueryParams {
   search?: string;
   status?: FaqQueryStatusType | '';
   mode?: string;
-  startDate?: string; // YYYY-MM-DD
-  endDate?: string; // YYYY-MM-DD
+  startDate?: string;
+  endDate?: string;
   page?: number;
   limit?: number;
 }

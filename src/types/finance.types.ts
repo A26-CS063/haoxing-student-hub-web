@@ -2,12 +2,7 @@ export type PaymentMethodType = 'tunai' | 'qris' | 'transfer';
 export type PaymentKindType = 'dp' | 'pelunasan';
 export type TransactionTypeValue = 'masuk' | 'keluar';
 export type LedgerCategoryType =
-  | 'pembayaran_siswa'
-  | 'sewa_studio'
-  | 'internet_listrik'
-  | 'iklan'
-  | 'gaji_pengajar'
-  | 'operasional_lain';
+  'pembayaran_siswa' | 'sewa_studio' | 'internet_listrik' | 'iklan' | 'gaji_pengajar' | 'operasional_lain';
 export type FinanceExportType = 'ledger' | 'payments';
 export type FinanceUserRole = 'admin' | 'pemilik' | string;
 
@@ -50,16 +45,12 @@ export interface FinancePeriodFilter {
   endDate: string | null;
 }
 
-// ==========================================
-// PAYMENTS
-// ==========================================
-
 export interface PaymentResponse {
   paymentId: string;
   registrationId: string;
   studentId: string;
   studentName: string | null;
-  paidDate: string; // YYYY-MM-DD
+  paidDate: string;
   amountIdr: string;
   method: PaymentMethodType;
   paymentKind: PaymentKindType;
@@ -107,13 +98,9 @@ export interface PaymentQueryParams {
   limit?: number;
 }
 
-// ==========================================
-// LEDGER (CASHBOOK)
-// ==========================================
-
 export interface LedgerResponse {
   txId: string;
-  txDate: string; // YYYY-MM-DD
+  txDate: string;
   txType: TransactionTypeValue;
   category: LedgerCategoryType;
   description: string;
@@ -160,16 +147,12 @@ export interface LedgerQueryParams {
   limit?: number;
 }
 
-// ==========================================
-// REFUNDS
-// ==========================================
-
 export interface RefundResponse {
   refundId: string;
   registrationId: string;
   studentId: string;
   studentName: string | null;
-  requestDate: string; // YYYY-MM-DD
+  requestDate: string;
   reason: string;
   hasAttendedClass: boolean;
   isEligible: boolean;
@@ -216,10 +199,6 @@ export interface RefundQueryParams {
   limit?: number;
 }
 
-// ==========================================
-// REPORTS & PRINT
-// ==========================================
-
 export interface FinanceCategoryBreakdown {
   category: LedgerCategoryType;
   incomeIdr: string;
@@ -228,7 +207,7 @@ export interface FinanceCategoryBreakdown {
 }
 
 export interface FinanceMonthlyTrendItem {
-  month: string; // YYYY-MM
+  month: string;
   incomeIdr: string;
   expenseIdr: string;
   netCashflowIdr: string;

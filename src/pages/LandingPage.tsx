@@ -1,49 +1,97 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   AtSign,
-  Award,
   BookOpen,
-  CalendarClock,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Globe2,
   MapPin,
+  Menu,
   MessageCircle,
   Phone,
   Quote,
   Star,
   Users,
-} from "lucide-react";
-import { Link } from "react-router-dom";
+  type LucideIcon,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-import { BrandLogo } from "@/components/BrandLogo";
-import { Button } from "@/components/ui/button";
-import { useAuth } from "@/context/AuthContext";
-import { useCms } from "@/context/CmsContext";
-import { safeImageUrl, toInstagramLink, toWaLink } from "@/lib/cms/links";
-import { cn } from "@/lib/utils";
-import { publicService } from "@/services/public/publicService";
-import type {
-  BenefitIconKey,
-  CmsBenefitItem,
-  CmsHeroStat,
-  CmsTestimonialItem,
-} from "@/types/cms.types";
-import type { PublicClassItem } from "@/types/public.types";
+import { PublicFaqChat } from '@/components/landing/PublicFaqChat';
+import { BrandLogo } from '@/components/BrandLogo';
+import { ModeToggle } from '@/components/mode-toggle';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useAuth } from '@/context/AuthContext';
+import { useCms } from '@/context/CmsContext';
+import { safeImageUrl, toInstagramLink, toWaLink } from '@/lib/cms/links';
+import { cn } from '@/lib/utils';
+import { publicService } from '@/services/public/publicService';
+import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat, CmsTestimonialItem } from '@/types/cms.types';
+import type { PublicClassItem } from '@/types/public.types';
+import { LayerStackIllustration } from '@/components/landing/LayerStackIlustration';
 
-const WA_TARGET = { target: "_blank", rel: "noopener noreferrer" } as const;
+const EXTERNAL_LINK = {
+  target: '_blank',
+  rel: 'noopener noreferrer',
+} as const;
 
-const BENEFIT_ICONS: Record<BenefitIconKey, typeof Users> = {
+const BENEFIT_ICONS: Record<BenefitIconKey, LucideIcon> = {
   users: Users,
   clock: Clock,
   book: BookOpen,
 };
 
+const isBenefitIconKey = (value: unknown): value is BenefitIconKey =>
+  value === 'users' || value === 'clock' || value === 'book';
+
 const DEFAULT_HERO_STATS: CmsHeroStat[] = [];
 const DEFAULT_BENEFITS: CmsBenefitItem[] = [];
 const DEFAULT_TESTIMONIALS: CmsTestimonialItem[] = [];
+
+interface NavItem {
+  href: string;
+  label: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    href: '#keunggulan',
+    label: 'Keunggulan',
+  },
+  {
+    href: '#program',
+    label: 'Program',
+  },
+  {
+    href: '#jadwal',
+    label: 'Jadwal',
+  },
+  {
+    href: '#tutor',
+    label: 'Laoshi',
+  },
+  {
+    href: '#testimoni',
+    label: 'Testimoni',
+  },
+  {
+    href: '#faq',
+    label: 'FAQ',
+  },
+  {
+    href: '#kontak',
+    label: 'Kontak',
+  },
+];
 
 interface FaqItem {
   question: string;
@@ -52,45 +100,197 @@ interface FaqItem {
 
 const LANDING_FAQ_ITEMS: FaqItem[] = [
   {
-    question: "Bagaimana cara mendaftar dan menentukan level kelas?",
+    question: 'Bagaimana cara mendaftar dan menentukan level kelas?',
     answer:
-      "Calon siswa dapat menghubungi admin melalui WhatsApp untuk konsultasi awal atau mengikuti sesi penempatan level sesuai kemampuan dasar maupun target HSK/percakapan.",
+      'Calon siswa dapat menghubungi admin melalui WhatsApp untuk konsultasi awal atau mengikuti sesi penempatan level sesuai kemampuan dasar maupun target HSK/percakapan.',
   },
   {
-    question: "Apa perbedaan kelas online dan offline di Haoxing?",
+    question: 'Apa perbedaan kelas online dan offline di Haoxing?',
     answer:
-      "Kelas offline berlangsung tatap muka dengan pendampingan langsung dari Laoshi, sedangkan kelas online memungkinkan belajar jarak jauh secara interaktif dengan materi yang terstruktur.",
+      'Kelas offline berlangsung tatap muka dengan pendampingan langsung dari Laoshi, sedangkan kelas online memungkinkan belajar jarak jauh secara interaktif dengan materi yang terstruktur.',
   },
   {
-    question: "Apakah tersedia bimbingan persiapan ujian HSK?",
+    question: 'Apakah tersedia bimbingan persiapan ujian HSK?',
     answer:
-      "Ya, materi dan latihan disusun bertahap agar siswa terbiasa dengan pola soal, kosakata, serta target level yang dibutuhkan.",
+      'Ya, materi dan latihan disusun bertahap agar siswa terbiasa dengan pola soal, kosakata, serta target level yang dibutuhkan.',
   },
   {
-    question: "Bagaimana jika saya ingin menanyakan jadwal atau biaya detail?",
+    question: 'Bagaimana jika saya ingin menanyakan jadwal atau biaya detail?',
     answer:
-      "Silakan klik tombol konsultasi WhatsApp pada program pilihan atau bagian kontak di bawah untuk mendapatkan informasi jadwal dan biaya terbaru.",
+      'Silakan klik tombol konsultasi WhatsApp pada program pilihan atau bagian kontak di bawah untuk mendapatkan informasi jadwal dan biaya terbaru.',
   },
 ];
+
+const HERO_STACK = {
+  chipLeft: 'KELAS',
+  chipRight: 'HSK',
+  noteLabel: 'Latihan',
+  noteText: 'Percakapan harian bareng Laoshi dengan umpan balik langsung.',
+  badgeTitle: 'Siap ujian HSK',
+  badgeSubtitle: 'Naik level bertahap',
+} as const;
+
+const SECTION_PAD = 'px-6 py-16 md:px-10 md:py-24';
+
+const BTN = 'h-11 rounded-lg px-6 font-medium';
+
+const CELL = 'rounded-none border-0 border-b border-r shadow-none transition-colors hover:bg-muted/40';
+
+const CELL_GRID = '-mb-px -mr-px grid';
+
+const LOGO_THEMED = 'dark:brightness-0 dark:invert';
+
+const getInitials = (name: string): string =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
+
+type Point = readonly [number, number];
+
+const lerp = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+const fmt = (p: Point): string => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+
+const roundedDiamond = (cx: number, cy: number, hw: number, hh: number, round = 0.14): string => {
+  const t: Point = [cx, cy - hh];
+  const r: Point = [cx + hw, cy];
+  const b: Point = [cx, cy + hh];
+  const l: Point = [cx - hw, cy];
+
+  const cT = {
+    s: lerp(t, l, round),
+    e: lerp(t, r, round),
+  };
+  const cR = {
+    s: lerp(r, t, round),
+    e: lerp(r, b, round),
+  };
+  const cB = {
+    s: lerp(b, r, round),
+    e: lerp(b, l, round),
+  };
+  const cL = {
+    s: lerp(l, b, round),
+    e: lerp(l, t, round),
+  };
+  return [
+    `M ${fmt(cT.s)} Q ${fmt(t)} ${fmt(cT.e)}`,
+    `L ${fmt(cR.s)} Q ${fmt(r)} ${fmt(cR.e)}`,
+    `L ${fmt(cB.s)} Q ${fmt(b)} ${fmt(cB.e)}`,
+    `L ${fmt(cL.s)} Q ${fmt(l)} ${fmt(cL.e)} Z`,
+  ].join(' ');
+};
+
+interface Dot {
+  x: number;
+  y: number;
+  opacity: number;
+}
+
+const buildDots = (cx: number, cy: number, hw: number, hh: number): Dot[] => {
+  const dots: Dot[] = [];
+  const size = 11;
+  for (let i = 0; i < size; i += 1) {
+    for (let j = 0; j < size; j += 1) {
+      const u = (i / (size - 1)) * 2 - 1;
+      const v = (j / (size - 1)) * 2 - 1;
+
+      const x = cx + (u - v) * hw * 0.5 * 0.82;
+      const y = cy + (u + v) * hh * 0.5 * 0.82;
+
+      dots.push({
+        x,
+        y,
+        opacity: (i * 3 + j * 5) % 4 === 0 ? 1 : 0.35,
+      });
+    }
+  }
+  return dots;
+};
+
+const STACK_CX = 280;
+const STACK_HW = 190;
+const STACK_HH = 68;
+const MAIN_CY = 215;
+const MAIN_THICKNESS = 16;
+const MAIN_DOTS = buildDots(STACK_CX, MAIN_CY, STACK_HW, STACK_HH);
+
+const LOWER_LAYER_CY: readonly number[] = [405, 350, 290];
+
+/* ------------------------------------------------------------------ */
+/* Komponen layout kecil                                               */
+/* ------------------------------------------------------------------ */
+
+interface BandProps {
+  id?: string;
+  children: ReactNode;
+}
+
+function Band({ id, children }: BandProps) {
+  return (
+    <section
+      id={id}
+
+      className="bg-background text-foreground relative scroll-mt-14 overflow-hidden border-b"
+    >
+      <div className="relative mx-auto max-w-6xl border-x">{children}</div>
+    </section>
+  );
+}
+
+interface SectionTagProps {
+  children: ReactNode;
+}
+
+function SectionTag({ children }: SectionTagProps) {
+  return (
+    <span className="text-muted-foreground inline-flex items-center gap-2 font-mono text-xs">
+      <span className="bg-primary size-1.5 rounded-[2px]" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+interface SectionHeadingProps {
+  tag?: string;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}
+
+function SectionHeading({ tag, title, description, action }: SectionHeadingProps) {
+  return (
+    <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+      <div className="flex max-w-2xl flex-col gap-4">
+        {tag && <SectionTag>{tag}</SectionTag>}
+
+        <h2 className="font-heading text-foreground text-3xl font-medium tracking-tighter text-balance md:text-5xl">
+          {title}
+        </h2>
+        {description && (
+          <p className="text-muted-foreground max-w-xl text-base leading-relaxed md:text-lg">{description}</p>
+        )}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Halaman utama                                                       */
+/* ------------------------------------------------------------------ */
 
 export default function LandingPage() {
   const { content } = useCms();
   const { session } = useAuth();
   const { hero, programs, tutors, contact } = content;
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  // Jadwal kelas publik dari /api/v1/public/classes
   const [publicClasses, setPublicClasses] = useState<PublicClassItem[]>([]);
   const [loadingClasses, setLoadingClasses] = useState<boolean>(true);
   const [classesError, setClassesError] = useState<string | null>(null);
-
-  // Form tanya FAQ publik ke /api/v1/public/faq
-  const [faqQuestion, setFaqQuestion] = useState<string>("");
-  const [faqName, setFaqName] = useState<string>("");
-  const [faqEmail, setFaqEmail] = useState<string>("");
-  const [submittingFaq, setSubmittingFaq] = useState<boolean>(false);
-  const [faqSuccess, setFaqSuccess] = useState<string | null>(null);
-  const [faqError, setFaqError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -98,16 +298,17 @@ export default function LandingPage() {
     setClassesError(null);
 
     publicService
-      .getClasses({ page: 1, limit: 12 })
+      .getClasses({
+        page: 1,
+        limit: 12,
+      })
       .then((res) => {
         if (!active) return;
         setPublicClasses(res.classes ?? []);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!active) return;
-        setClassesError(
-          err instanceof Error ? err.message : "Gagal memuat jadwal kelas publik",
-        );
+        setClassesError(err instanceof Error ? err.message : 'Gagal memuat jadwal kelas publik');
       })
       .finally(() => {
         if (active) setLoadingClasses(false);
@@ -118,754 +319,646 @@ export default function LandingPage() {
     };
   }, []);
 
-  const handleFaqSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!faqQuestion.trim()) return;
-
-    setSubmittingFaq(true);
-    setFaqSuccess(null);
-    setFaqError(null);
-
-    try {
-      await publicService.askFaq({
-        question: faqQuestion.trim(),
-        ...(faqName.trim() ? { name: faqName.trim() } : {}),
-        ...(faqEmail.trim() ? { email: faqEmail.trim() } : {}),
-      });
-      setFaqQuestion("");
-      setFaqSuccess("Pertanyaan Anda berhasil dikirim ke tim Haoxing.");
-    } catch (err) {
-      setFaqError(
-        err instanceof Error ? err.message : "Gagal mengirim pertanyaan FAQ",
-      );
-    } finally {
-      setSubmittingFaq(false);
-    }
-  };
-
-  const waLink = toWaLink(contact.whatsapp ?? "");
-  const igLink = toInstagramLink(contact.instagram ?? "");
+  const waLink = toWaLink(contact.whatsapp ?? '');
+  const igLink = toInstagramLink(contact.instagram ?? '');
   const heroImage = safeImageUrl(hero.imageUrl);
 
-  const heroStats =
-    hero.stats && hero.stats.length > 0 ? hero.stats : DEFAULT_HERO_STATS;
-
+  const heroStats = hero.stats && hero.stats.length > 0 ? hero.stats : DEFAULT_HERO_STATS;
   const floatingBadge = hero.floatingBadge ?? {
-    title: "",
-    subtitle: "",
+    title: '',
+    subtitle: '',
   };
-
-  const benefits =
-    content.benefits && content.benefits.length > 0
-      ? content.benefits
-      : DEFAULT_BENEFITS;
-
+  const benefits = content.benefits && content.benefits.length > 0 ? content.benefits : DEFAULT_BENEFITS;
   const opportunity = content.opportunity ?? {
-    badge: "",
-    title: "",
-    description: "",
-    ctaLabel: "",
+    badge: '',
+    title: '',
+    description: '',
+    ctaLabel: '',
   };
-
   const testimonials =
-    content.testimonials && content.testimonials.length > 0
-      ? content.testimonials
-      : DEFAULT_TESTIMONIALS;
+    content.testimonials && content.testimonials.length > 0 ? content.testimonials : DEFAULT_TESTIMONIALS;
 
   return (
-    <div className="min-h-svh bg-background text-foreground">
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+    <div className="bg-background text-foreground min-h-svh">
+      <header className="bg-background/80 sticky top-0 z-40 border-b backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 border-x px-6">
           <a href="#beranda" aria-label="Beranda">
-            <BrandLogo className="h-9" />
+            <BrandLogo className={cn('h-8', LOGO_THEMED)} />
           </a>
-          <nav
-            aria-label="Menu halaman"
-            className="hidden items-center gap-7 text-sm font-bold text-primary md:flex"
-          >
-            <a href="#keunggulan" className="underline-offset-4 hover:underline">
-              Keunggulan
-            </a>
-            <a href="#program" className="underline-offset-4 hover:underline">
-              Program
-            </a>
-            <a href="#jadwal" className="underline-offset-4 hover:underline">
-              Jadwal
-            </a>
-            <a href="#tutor" className="underline-offset-4 hover:underline">
-              Laoshi
-            </a>
-            <a href="#testimoni" className="underline-offset-4 hover:underline">
-              Testimoni
-            </a>
-            <a href="#faq" className="underline-offset-4 hover:underline">
-              FAQ
-            </a>
-            <a href="#kontak" className="underline-offset-4 hover:underline">
-              Kontak
-            </a>
+
+          <nav aria-label="Menu halaman" className="hidden items-center gap-0.5 lg:flex">
+            {NAV_ITEMS.map((item) => (
+              <Button
+                key={item.href}
+                asChild
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <a href={item.href}>{item.label}</a>
+              </Button>
+            ))}
           </nav>
-          <Button asChild className="rounded-full">
-            <Link to="/portal">{session ? "Buka Portal" : "Masuk Portal"}</Link>
-          </Button>
+
+          <div className="flex items-center gap-2">
+            <ModeToggle />
+
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="icon" className="lg:hidden" aria-label="Buka menu">
+                  <Menu className="size-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-72">
+                <SheetHeader>
+                  <SheetTitle>Menu</SheetTitle>
+                </SheetHeader>
+                <div className="flex flex-col gap-1 px-4">
+                  {NAV_ITEMS.map((item) => (
+                    <SheetClose key={item.href} asChild>
+                      <Button asChild variant="ghost" className="justify-start text-base">
+                        <a href={item.href}>{item.label}</a>
+                      </Button>
+                    </SheetClose>
+                  ))}
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
         </div>
       </header>
 
       <main>
-        {/* Hero */}
-        <section id="beranda" className="scroll-mt-20 overflow-hidden">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-14 md:py-20 lg:grid-cols-12">
-            <div className="flex flex-col items-start gap-6 lg:col-span-7">
-              <h1 className="font-heading text-4xl font-semibold uppercase leading-[1.08] tracking-tight text-primary sm:text-5xl md:text-6xl">
+        <Band id="beranda">
+          <div
+            aria-hidden="true"
+            className="bg-primary/20 pointer-events-none absolute -top-32 -right-24 size-[32rem] rounded-full blur-[120px]"
+          />
+
+          <div className="relative grid items-center gap-12 px-6 py-16 md:px-10 md:py-24 lg:grid-cols-12">
+            <div className="flex flex-col items-start gap-7 lg:col-span-7">
+              {(floatingBadge.title || floatingBadge.subtitle) && (
+                <Badge
+                  variant="outline"
+                  className="bg-muted/50 text-muted-foreground gap-2 rounded-full px-3 py-1 text-xs font-normal"
+                >
+                  <span className="bg-primary size-1.5 rounded-full" aria-hidden="true" />
+                  <span className="text-foreground font-medium">{floatingBadge.title}</span>
+                  {floatingBadge.subtitle && <span>{floatingBadge.subtitle}</span>}
+                </Badge>
+              )}
+
+              <h1 className="font-heading text-foreground text-4xl leading-[1.02] font-medium tracking-tighter text-balance sm:text-6xl lg:text-7xl">
                 {hero.title}
               </h1>
 
               {hero.subtitle && (
-                <p className="max-w-prose text-base leading-relaxed text-primary/80 md:text-lg">
-                  {hero.subtitle}
-                </p>
+                <p className="text-muted-foreground max-w-xl text-base leading-relaxed md:text-lg">{hero.subtitle}</p>
               )}
 
-              <div className="flex flex-wrap gap-3 pt-1">
+              <div className="flex flex-wrap gap-3">
                 {waLink && (
-                  <Button
-                    asChild
-                    size="lg"
-                    className="rounded-full bg-brand-peach px-7 font-bold text-primary shadow-sm hover:bg-brand-peach/90"
-                  >
-                    <a href={waLink} {...WA_TARGET}>
-                      {hero.ctaLabel || "Konsultasi via WhatsApp"}
+                  <Button asChild size="lg" className={BTN}>
+                    <a href={waLink} {...EXTERNAL_LINK}>
+                      {hero.ctaLabel || 'Konsultasi via WhatsApp'}
                       <ArrowRight className="ml-1 size-4" />
                     </a>
                   </Button>
                 )}
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="rounded-full border-primary/30 px-7 font-bold text-primary"
-                >
-                  <a href="#program">Lihat Program Kami</a>
+                <Button asChild size="lg" variant="outline" className={BTN}>
+                  <a href="#program">Lihat program</a>
                 </Button>
               </div>
 
               {hero.highlights.length > 0 && (
-                <ul className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm font-medium text-muted-foreground">
+                <ul className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-2 text-sm">
                   {hero.highlights.map((h, i) => (
                     <li key={`${h}-${i}`} className="flex items-center gap-2">
-                      <CheckCircle2
-                        className="size-4 shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
+                      <CheckCircle2 className="text-primary size-4 shrink-0" aria-hidden="true" />
                       {h}
                     </li>
                   ))}
                 </ul>
               )}
-
-              {/* Hero Stats */}
-              {heroStats.length > 0 && (
-                <div className="mt-2 grid w-full grid-cols-3 gap-4 border-t pt-6">
-                  {heroStats.map((stat) => (
-                    <div key={stat.id}>
-                      <p className="font-heading text-2xl font-bold text-primary md:text-3xl">
-                        {stat.value}
-                      </p>
-                      <p className="text-xs text-muted-foreground md:text-sm">
-                        {stat.label}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Hero Visual */}
-            <div className="relative lg:col-span-5">
+            <div className="lg:col-span-5">
+              <LayerStackIllustration />
+            </div>
+          </div>
+
+          <div className="relative px-6 pb-16 md:px-10 md:pb-24">
+            <Card className="shadow-primary/10 gap-0 overflow-hidden rounded-xl py-0 shadow-2xl">
+              <div className="flex items-center gap-2 border-b px-4 py-3">
+                <span className="bg-muted-foreground/30 size-2.5 rounded-full" aria-hidden="true" />
+                <span className="bg-muted-foreground/30 size-2.5 rounded-full" aria-hidden="true" />
+                <span className="bg-muted-foreground/30 size-2.5 rounded-full" aria-hidden="true" />
+                <span className="text-muted-foreground ml-2 font-mono text-xs">haoxing / belajar-mandarin</span>
+              </div>
+
               {heroImage ? (
                 <img
                   src={heroImage}
-                  alt={hero.title || "Haoxing Mandarin Center"}
-                  className="aspect-4/5 w-full rounded-[2.5rem] object-cover shadow-lg"
+                  alt={hero.title || 'Haoxing Mandarin Center'}
+                  className="aspect-video w-full object-cover"
                 />
               ) : (
                 <div
                   aria-hidden="true"
-                  className="relative flex aspect-4/5 w-full flex-col items-center justify-center overflow-hidden rounded-[2.5rem] bg-primary p-8 shadow-lg"
+                  className="from-primary to-primary/60 flex aspect-video w-full items-center justify-center bg-gradient-to-br"
                 >
-                  <span className="select-none font-heading text-[13rem] font-medium leading-none text-brand-peach/25">
+                  <span className="font-heading text-primary-foreground/25 text-[14rem] leading-none font-medium select-none md:text-[22rem]">
                     好
                   </span>
                 </div>
               )}
-
-              {/* Floating Badge */}
-              {(floatingBadge.title || floatingBadge.subtitle) && (
-                <div className="absolute -bottom-5 left-4 right-4 rounded-2xl border bg-card/95 p-4 shadow-md backdrop-blur sm:left-6 sm:right-auto sm:max-w-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-peach text-primary">
-                      <Award className="size-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-primary">
-                        {floatingBadge.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {floatingBadge.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            </Card>
           </div>
-        </section>
 
-        {/* Keunggulan */}
-        <section id="keunggulan" className="scroll-mt-20 border-t bg-brand-beige/35">
-          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-            <div className="mx-auto max-w-2xl text-center">
-              <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-                Keunggulan Metode Kami
-              </span>
-              <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
-                Mengapa Belajar di Haoxing?
-              </h2>
-              <p className="mt-3 text-sm text-muted-foreground md:text-base" />
+          {heroStats.length > 0 && (
+            <div className="relative grid grid-cols-3 divide-x border-t">
+              {heroStats.map((stat) => (
+                <div key={stat.id} className="flex flex-col gap-1 px-6 py-8 md:px-10">
+                  <p className="font-heading text-foreground text-3xl font-medium tracking-tighter md:text-5xl">
+                    {stat.value}
+                  </p>
+                  <p className="text-muted-foreground font-mono text-xs">{stat.label}</p>
+                </div>
+              ))}
             </div>
+          )}
+        </Band>
 
-            {benefits.length > 0 && (
-              <div className="mt-12 grid gap-6 md:grid-cols-3">
+        <Band id="keunggulan">
+          <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
+            <SectionHeading
+              tag="Keunggulan"
+              title="Mengapa belajar di Haoxing?"
+              description="Metode terstruktur, pendampingan langsung dari Laoshi, dan jadwal yang fleksibel."
+            />
+          </div>
+
+          {benefits.length > 0 && (
+            <div className="overflow-hidden border-t">
+              <div className={cn(CELL_GRID, 'md:grid-cols-3')}>
                 {benefits.map((item) => {
-                  const iconKey: BenefitIconKey =
-                    item.icon === "users" ||
-                    item.icon === "clock" ||
-                    item.icon === "book"
-                      ? item.icon
-                      : "book";
-                  const Icon = BENEFIT_ICONS[iconKey] ?? BookOpen;
+                  const iconKey: BenefitIconKey = isBenefitIconKey(item.icon) ? item.icon : 'book';
+                  const Icon = BENEFIT_ICONS[iconKey];
                   return (
-                    <div
-                      key={item.id}
-                      className="flex flex-col gap-4 rounded-3xl border bg-card p-7 shadow-sm transition-shadow hover:shadow-md"
-                    >
-                      <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-                        <Icon className="size-6" aria-hidden="true" />
-                      </div>
-                      <h3 className="font-heading text-xl font-semibold text-primary">
-                        {item.title}
-                      </h3>
-                      <p className="text-sm leading-relaxed text-muted-foreground">
-                        {item.description}
-                      </p>
-                    </div>
+                    <Card key={item.id} className={cn(CELL, 'gap-4 p-2')}>
+                      <CardHeader className="gap-4">
+                        <div className="bg-muted/50 text-primary flex size-10 items-center justify-center rounded-lg border">
+                          <Icon className="size-5" aria-hidden="true" />
+                        </div>
+                        <CardTitle className="font-heading text-xl font-medium tracking-tight">{item.title}</CardTitle>
+                        <CardDescription className="text-sm leading-relaxed">{item.description}</CardDescription>
+                      </CardHeader>
+                    </Card>
                   );
                 })}
               </div>
-            )}
-          </div>
-        </section>
+            </div>
+          )}
+        </Band>
 
-        {/* Program Kelas */}
         {programs.length > 0 && (
-          <section id="program" className="scroll-mt-20 border-t">
-            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-                    Pilihan Kelas
-                  </span>
-                  <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
-                    Program Kelas Haoxing
-                  </h2>
-                </div>
-                <p className="max-w-md text-sm text-muted-foreground" />
-              </div>
+          <Band id="program">
+            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
+              <SectionHeading
+                tag="Program"
+                title="Pilih kelas sesuai tujuanmu"
+                description="Dari percakapan sehari-hari sampai persiapan HSK, semua disusun bertahap."
+              />
+            </div>
 
-              <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="overflow-hidden border-t">
+              <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
                 {programs.map((p, idx) => {
                   const programImage = safeImageUrl(p.imageUrl);
+
                   const link = toWaLink(
-                    contact.whatsapp ?? "",
-                    p.name ? `Halo, saya ingin bertanya tentang program ${p.name}.` : "",
+                    contact.whatsapp ?? '',
+                    p.name ? `Halo, saya ingin bertanya tentang program ${p.name}.` : '',
                   );
                   return (
-                    <article
-                      key={p.id || `prog-${idx}`}
-                      className="flex flex-col gap-4 rounded-3xl border bg-card p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                    >
+                    <Card key={p.id || `prog-${idx}`} className={cn(CELL, 'gap-0 py-0')}>
                       {programImage && (
-                        <img
-                          src={programImage}
-                          alt={p.name}
-                          className="h-44 w-full rounded-2xl object-cover"
-                        />
+                        <img src={programImage} alt={p.name} className="h-44 w-full border-b object-cover" />
                       )}
 
-                      {p.tag && (
-                        <span className="w-fit rounded-full bg-brand-beige px-3.5 py-1 text-xs font-bold text-primary">
-                          {p.tag}
-                        </span>
-                      )}
+                      <CardHeader className="gap-3 px-8 pt-8">
+                        {p.tag && (
+                          <Badge variant="outline" className="w-fit font-mono text-xs font-normal">
+                            {p.tag}
+                          </Badge>
+                        )}
+                        <CardTitle className="font-heading text-2xl font-medium tracking-tight">{p.name}</CardTitle>
+                        {p.description && (
+                          <CardDescription className="text-sm leading-relaxed">{p.description}</CardDescription>
+                        )}
+                      </CardHeader>
 
-                      <h3 className="font-heading text-xl font-semibold text-primary">
-                        {p.name}
-                      </h3>
-                      {p.description && (
-                        <p className="text-sm leading-relaxed text-muted-foreground">
-                          {p.description}
-                        </p>
+                      {p.priceLabel && (
+                        <CardContent className="px-8 pt-6">
+                          <p className="font-heading text-3xl font-medium tracking-tighter">{p.priceLabel}</p>
+                          {p.priceNote && <p className="text-muted-foreground mt-1 text-xs">{p.priceNote}</p>}
+                        </CardContent>
                       )}
 
                       {p.features.length > 0 && (
-                        <ul className="flex flex-col gap-2.5 border-t pt-4 text-sm">
-                          {p.features.map((f, i) => (
-                            <li key={`${f}-${i}`} className="flex items-start gap-2.5">
-                              <CheckCircle2
-                                className="mt-0.5 size-4 shrink-0 text-primary"
-                                aria-hidden="true"
-                              />
-                              <span>{f}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <CardContent className="flex-1 px-8 pt-6">
+                          <Separator className="mb-5" />
+                          <ul className="flex flex-col gap-3 text-sm">
+                            {p.features.map((f, i) => (
+                              <li key={`${f}-${i}`} className="flex items-start gap-2.5">
+                                <CheckCircle2 className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                <span className="text-muted-foreground">{f}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </CardContent>
                       )}
 
-                      <div className="mt-auto flex flex-col gap-3 pt-4">
-                        {p.priceLabel && (
-                          <div className="rounded-2xl bg-primary px-5 py-4 text-primary-foreground">
-                            <p className="font-heading text-xl font-semibold">
-                              {p.priceLabel}
-                            </p>
-                            {p.priceNote && (
-                              <p className="mt-0.5 text-xs text-brand-beige">
-                                {p.priceNote}
-                              </p>
-                            )}
-                          </div>
-                        )}
+                      <CardFooter className="px-8 pt-8 pb-8">
                         {link && (
-                          <Button
-                            asChild
-                            variant="outline"
-                            className="w-full rounded-full border-primary/30 font-bold text-primary hover:bg-primary hover:text-primary-foreground"
-                          >
-                            <a href={link} {...WA_TARGET}>
-                              Cek Jadwal & Daftar <ArrowRight className="ml-1 size-4" />
+                          <Button asChild variant="outline" className={cn(BTN, 'w-full')}>
+                            <a href={link} {...EXTERNAL_LINK}>
+                              Cek jadwal & daftar
+                              <ArrowRight className="ml-1 size-4" />
                             </a>
                           </Button>
                         )}
-                      </div>
-                    </article>
+                      </CardFooter>
+                    </Card>
                   );
                 })}
               </div>
             </div>
-          </section>
+          </Band>
         )}
 
-        {/* Jadwal Kelas Aktif (Public API) */}
-        <section id="jadwal" className="scroll-mt-20 border-t bg-brand-beige/20">
-          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-primary/70">
-                  <CalendarClock className="size-3.5" aria-hidden="true" />
-                  Jadwal Aktif
-                </span>
-                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
-                  Jadwal Kelas Tersedia
-                </h2>
-              </div>
-              <p className="max-w-md text-sm text-muted-foreground">
-                Informasi jam belajar, pengajar, dan ketersediaan kuota kelas yang sedang dibuka.
-              </p>
-            </div>
+        <Band id="jadwal">
+          <div className={SECTION_PAD}>
+            <SectionHeading
+              tag="Jadwal aktif"
+              title="Jadwal kelas yang sedang dibuka"
+              description="Jam belajar, pengajar, dan sisa kuota, diambil langsung dari sistem."
+              action={
+                <Badge variant="outline" className="w-fit gap-2 font-mono text-xs font-normal">
+                  <span className="relative flex size-2">
+                    <span className="bg-primary/60 absolute inline-flex size-full animate-ping rounded-full" />
+                    <span className="bg-primary relative inline-flex size-2 rounded-full" />
+                  </span>
+                  Informasi Jadwal
+                </Badge>
+              }
+            />
 
             {classesError && (
-              <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-                {classesError}
-              </div>
+              <Alert variant="destructive" className="mt-8">
+                <AlertDescription>{classesError}</AlertDescription>
+              </Alert>
             )}
 
-            <div className="mt-8 overflow-x-auto rounded-3xl border bg-card shadow-sm">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3">Program & Kelompok</th>
-                    <th className="px-4 py-3">Periode</th>
-                    <th className="px-4 py-3">Jam</th>
-                    <th className="px-4 py-3">Laoshi</th>
-                    <th className="px-4 py-3">Kuota</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
+            <Card className="mt-12 overflow-hidden rounded-xl py-0 shadow-none">
+              <Table>
+                <TableHeader className="bg-muted/50">
+                  <TableRow>
+                    <TableHead className="px-5 py-3 font-mono text-xs">Program & kelompok</TableHead>
+                    <TableHead className="px-5 font-mono text-xs">Periode</TableHead>
+                    <TableHead className="px-5 font-mono text-xs">Jam</TableHead>
+                    <TableHead className="px-5 font-mono text-xs">Laoshi</TableHead>
+                    <TableHead className="px-5 font-mono text-xs">Kuota</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {loadingClasses ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
-                        Memuat jadwal kelas...
-                      </td>
-                    </tr>
+                    Array.from(
+                      {
+                        length: 3,
+                      },
+                      (_, rowIdx) => (
+                        <TableRow key={`skeleton-${rowIdx}`}>
+                          {Array.from(
+                            {
+                              length: 5,
+                            },
+                            (_, cellIdx) => (
+                              <TableCell key={cellIdx} className="px-5 py-4">
+                                <Skeleton className="h-5 w-full max-w-28" />
+                              </TableCell>
+                            ),
+                          )}
+                        </TableRow>
+                      ),
+                    )
                   ) : publicClasses.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-muted-foreground px-5 py-10 text-center">
                         Belum ada jadwal kelas aktif untuk ditampilkan.
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ) : (
                     publicClasses.map((cls) => (
-                      <tr key={cls.classId} className="hover:bg-muted/20">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-primary">
-                            {cls.program.programName}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
+                      <TableRow key={cls.classId}>
+                        <TableCell className="px-5 py-4">
+                          <div className="font-medium">{cls.program.programName}</div>
+                          <div className="text-muted-foreground text-xs">
                             {cls.groupName} · {cls.program.levelCode}
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{cls.period.month}</td>
-                        <td className="px-4 py-3 tabular-nums text-foreground">
+                        </TableCell>
+                        <TableCell className="text-muted-foreground px-5">{cls.period.month}</TableCell>
+                        <TableCell className="px-5 font-mono text-sm tabular-nums">
                           {cls.startTime} – {cls.endTime}
-                        </td>
-                        <td className="px-4 py-3 text-foreground">{cls.teacher.name}</td>
-                        <td className="px-4 py-3">
-                          <span
+                        </TableCell>
+                        <TableCell className="px-5">{cls.teacher.name}</TableCell>
+                        <TableCell className="px-5">
+                          <Badge
+                            variant="outline"
                             className={cn(
-                              "inline-block rounded-full px-3 py-0.5 text-xs font-bold",
+                              'font-mono text-xs font-normal',
                               cls.isFull
-                                ? "bg-rose-100 text-rose-800"
-                                : "bg-emerald-100 text-emerald-800",
+                                ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
                             )}
                           >
-                            {cls.isFull ? "Penuh" : `Sisa ${cls.remainingQuota}`}
-                          </span>
-                        </td>
-                      </tr>
+                            {cls.isFull ? 'Penuh' : `Sisa ${cls.remainingQuota}`}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
                     ))
                   )}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </Card>
           </div>
-        </section>
+        </Band>
 
-        {/* Peluang Belajar Bahasa Mandarin */}
         {(opportunity.badge || opportunity.title || opportunity.description || opportunity.ctaLabel) && (
-          <section className="border-t bg-brand-peach/25">
-            <div className="mx-auto grid max-w-6xl items-center gap-8 px-6 py-14 md:grid-cols-12 md:py-16">
-              <div className="flex flex-col gap-3 md:col-span-8">
+          <Band>
+            <div
+              aria-hidden="true"
+              className="bg-primary/15 pointer-events-none absolute -bottom-40 left-1/2 size-[28rem] -translate-x-1/2 rounded-full blur-[120px]"
+            />
+            <div className={cn(SECTION_PAD, 'relative grid items-center gap-8 md:grid-cols-12')}>
+              <div className="flex flex-col items-start gap-4 md:col-span-8">
                 {opportunity.badge && (
-                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-primary/10 px-3.5 py-1 text-xs font-bold text-primary">
-                    <Globe2 className="size-3.5" aria-hidden="true" />
+                  <Badge
+                    variant="outline"
+                    className="bg-muted/50 text-muted-foreground gap-1.5 rounded-full font-normal"
+                  >
+                    <Globe2 className="text-primary size-3.5" aria-hidden="true" />
                     {opportunity.badge}
-                  </div>
+                  </Badge>
                 )}
                 {opportunity.title && (
-                  <h2 className="font-heading text-2xl font-semibold uppercase tracking-tight text-primary md:text-3xl">
+                  <h2 className="font-heading text-foreground text-3xl font-medium tracking-tighter text-balance md:text-5xl">
                     {opportunity.title}
                   </h2>
                 )}
                 {opportunity.description && (
-                  <p className="max-w-prose text-sm leading-relaxed text-primary/85 md:text-base">
+                  <p className="text-muted-foreground max-w-prose text-base leading-relaxed">
                     {opportunity.description}
                   </p>
                 )}
               </div>
               <div className="flex md:col-span-4 md:justify-end">
                 {waLink && opportunity.ctaLabel && (
-                  <Button asChild size="lg" className="rounded-full px-7 font-bold">
-                    <a href={waLink} {...WA_TARGET}>
-                      {opportunity.ctaLabel} <ArrowRight className="ml-1 size-4" />
+                  <Button asChild size="lg" className={BTN}>
+                    <a href={waLink} {...EXTERNAL_LINK}>
+                      {opportunity.ctaLabel}
+                      <ArrowRight className="ml-1 size-4" />
                     </a>
                   </Button>
                 )}
               </div>
             </div>
-          </section>
+          </Band>
         )}
 
-        {/* Profil Tutor / Laoshi */}
         {tutors.length > 0 && (
-          <section id="tutor" className="scroll-mt-20 bg-primary text-primary-foreground">
-            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-              <div className="max-w-2xl">
-                <span className="text-xs font-bold uppercase tracking-widest text-brand-peach">
-                  Tim Pengajar
-                </span>
-                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight md:text-4xl">
-                  Laoshi Profesional & Berpengalaman
-                </h2>
-                <p className="mt-2 text-sm text-brand-beige md:text-base" />
-              </div>
+          <Band id="tutor">
+            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
+              <SectionHeading
+                tag="Tim pengajar"
+                title="Laoshi profesional & berpengalaman"
+                description="Belajar langsung dari pengajar yang paham cara membuat Mandarin terasa mudah."
+              />
+            </div>
 
-              <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="overflow-hidden border-t">
+              <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
                 {tutors.map((t, idx) => {
                   const tutorPhoto = safeImageUrl(t.photoUrl);
                   return (
-                    <article
-                      key={t.id || `tut-${idx}`}
-                      className="flex flex-col gap-4 rounded-3xl border border-primary-foreground/15 bg-primary-foreground/5 p-6"
-                    >
-                      {tutorPhoto && (
-                        <img
-                          src={tutorPhoto}
-                          alt={t.name}
-                          className="h-44 w-full rounded-2xl object-cover"
-                        />
-                      )}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-heading text-xl font-semibold">{t.name}</h3>
-                        <span className="rounded-full bg-brand-beige px-3 py-1 text-xs font-bold text-primary">
-                          {t.mode === "online" ? "Kelas Online" : "Kelas Offline"}
-                        </span>
-                      </div>
+                    <Card key={t.id || `tut-${idx}`} className={cn(CELL, 'gap-5 p-2')}>
+                      <CardHeader className="flex-row items-center gap-4">
+                        <Avatar className="size-14 border">
+                          {tutorPhoto && <AvatarImage src={tutorPhoto} alt={t.name} />}
+                          <AvatarFallback className="bg-primary/10 text-primary font-medium">
+                            {getInitials(t.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <CardTitle className="font-heading text-lg font-medium tracking-tight">{t.name}</CardTitle>
+                          <Badge variant="outline" className="font-mono text-xs font-normal">
+                            {t.mode === 'online' ? 'Kelas online' : 'Kelas offline'}
+                          </Badge>
+                        </div>
+                      </CardHeader>
                       {t.credentials.length > 0 && (
-                        <ul className="flex flex-col gap-2.5 text-sm text-primary-foreground/90">
-                          {t.credentials.map((c, i) => (
-                            <li key={`${c}-${i}`} className="flex items-start gap-2.5">
-                              <Star
-                                className="mt-1 size-3.5 shrink-0 fill-brand-peach text-brand-peach"
-                                aria-hidden="true"
-                              />
-                              <span>{c}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <CardContent>
+                          <ul className="text-muted-foreground flex flex-col gap-2.5 text-sm">
+                            {t.credentials.map((c, i) => (
+                              <li key={`${c}-${i}`} className="flex items-start gap-2.5">
+                                <Star className="fill-primary text-primary mt-1 size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{c}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </CardContent>
                       )}
-                    </article>
+                    </Card>
                   );
                 })}
               </div>
             </div>
-          </section>
+          </Band>
         )}
 
-        {/* Testimoni Siswa */}
         {testimonials.length > 0 && (
-          <section id="testimoni" className="scroll-mt-20 border-t">
-            <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-              <div className="mx-auto max-w-2xl text-center">
-                <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-                  Cerita Siswa
-                </span>
-                <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
-                  Apa Kata Mereka?
-                </h2>
-              </div>
+          <Band id="testimoni">
+            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
+              <SectionHeading
+                tag="Testimoni"
+                title="Apa kata siswa kami"
+                description="Pengalaman nyata dari mereka yang sudah belajar bareng Haoxing."
+              />
+            </div>
 
-              <div className="mt-10 grid gap-6 md:grid-cols-3">
+            <div className="overflow-hidden border-t">
+              <div className={cn(CELL_GRID, 'md:grid-cols-3')}>
                 {testimonials.map((item) => {
                   const avatar = safeImageUrl(
-                    (item as { avatarUrl?: string }).avatarUrl,
+                    (
+                      item as {
+                        avatarUrl?: string;
+                      }
+                    ).avatarUrl,
                   );
                   return (
-                    <article
-                      key={item.id}
-                      className="flex flex-col justify-between gap-5 rounded-3xl border bg-card p-6 shadow-sm"
-                    >
-                      <div className="flex flex-col gap-3">
-                        <Quote className="size-7 text-brand-peach" aria-hidden="true" />
-                        <p className="text-sm leading-relaxed text-primary/85">
-                          {item.quote}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3 border-t pt-4">
-                        {avatar && (
-                          <img
-                            src={avatar}
-                            alt={item.name}
-                            className="size-11 shrink-0 rounded-full object-cover"
-                          />
-                        )}
+                    <Card key={item.id} className={cn(CELL, 'justify-between gap-6 p-2')}>
+                      <CardContent className="flex flex-col gap-4">
+                        <Quote className="text-primary size-6" aria-hidden="true" />
+                        <p className="text-foreground/85 text-sm leading-relaxed">{item.quote}</p>
+                      </CardContent>
+                      <CardFooter className="gap-3">
+                        <Avatar className="size-10 border">
+                          {avatar && <AvatarImage src={avatar} alt={item.name} />}
+                          <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
+                            {getInitials(item.name)}
+                          </AvatarFallback>
+                        </Avatar>
                         <div>
-                          <p className="font-heading text-base font-semibold text-primary">
-                            {item.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {item.roleOrProgram ?? ""}
-                          </p>
+                          <p className="text-sm font-medium">{item.name}</p>
+                          <p className="text-muted-foreground text-xs">{item.roleOrProgram ?? ''}</p>
                         </div>
-                      </div>
-                    </article>
+                      </CardFooter>
+                    </Card>
                   );
                 })}
               </div>
             </div>
-          </section>
+          </Band>
         )}
 
-        {/* FAQ */}
-        <section id="faq" className="scroll-mt-20 border-t bg-brand-beige/25">
-          <div className="mx-auto max-w-4xl px-6 py-16 md:py-20">
-            <div className="mx-auto max-w-2xl text-center">
-              <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-                Pertanyaan Umum
-              </span>
-              <h2 className="mt-2 font-heading text-3xl font-semibold uppercase tracking-tight text-primary md:text-4xl">
-                FAQ Haoxing
-              </h2>
-              <p className="mt-3 text-sm text-muted-foreground md:text-base">
-                Jawaban singkat seputar pendaftaran, sistem kelas, dan program belajar.
-              </p>
-            </div>
-
-            <div className="mt-10 flex flex-col gap-3">
-              {LANDING_FAQ_ITEMS.map((item, idx) => {
-                const isOpen = openFaqIndex === idx;
-                return (
-                  <div
-                    key={item.question}
-                    className="overflow-hidden rounded-2xl border bg-card shadow-sm"
-                  >
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-primary transition-colors hover:bg-muted/40"
-                    >
-                      <span className="text-sm md:text-base">{item.question}</span>
-                      <ChevronDown
-                        className={cn(
-                          "size-4 shrink-0 text-muted-foreground transition-transform",
-                          isOpen && "rotate-180",
-                        )}
-                        aria-hidden="true"
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="border-t px-5 py-4 text-sm leading-relaxed text-muted-foreground">
-                        {item.answer}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Form Kirim Pertanyaan FAQ Publik */}
-            <form
-              onSubmit={(e) => void handleFaqSubmit(e)}
-              className="mt-8 space-y-3 rounded-3xl border bg-card p-6 shadow-sm"
-            >
-              <p className="font-heading text-base font-semibold text-primary">
-                Ajukan Pertanyaan Baru
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={faqName}
-                  onChange={(e) => setFaqName(e.target.value)}
-                  placeholder="Nama (opsional)"
-                  className="rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
-                />
-                <input
-                  type="email"
-                  value={faqEmail}
-                  onChange={(e) => setFaqEmail(e.target.value)}
-                  placeholder="Email (opsional)"
-                  className="rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
-                />
-              </div>
-              <textarea
-                required
-                rows={2}
-                value={faqQuestion}
-                onChange={(e) => setFaqQuestion(e.target.value)}
-                placeholder="Tulis pertanyaan Anda terkait kelas atau pendaftaran..."
-                className="w-full rounded-xl border bg-background px-3.5 py-2 text-sm text-foreground"
+        <Band id="faq">
+          <div className={cn(SECTION_PAD, 'grid gap-12 lg:grid-cols-12')}>
+            <div className="flex flex-col gap-10 lg:col-span-7">
+              <SectionHeading
+                tag="FAQ"
+                title="Pertanyaan yang sering ditanyakan"
+                description="Seputar pendaftaran, sistem kelas, dan program belajar."
               />
-              {faqError && (
-                <p className="text-xs font-medium text-destructive">{faqError}</p>
-              )}
-              {faqSuccess && (
-                <p className="text-xs font-medium text-emerald-700">{faqSuccess}</p>
-              )}
-              <Button
-                type="submit"
-                disabled={submittingFaq}
-                className="rounded-full px-6 font-bold"
-              >
-                {submittingFaq ? "Mengirim..." : "Kirim Pertanyaan"}
-              </Button>
-            </form>
+              <Accordion type="single" collapsible defaultValue="faq-0" className="w-full">
+                {LANDING_FAQ_ITEMS.map((item, idx) => (
+                  <AccordionItem key={item.question} value={`faq-${idx}`}>
+                    <AccordionTrigger className="py-5 text-left text-base font-medium hover:no-underline">
+                      {item.question}
+                    </AccordionTrigger>
+                    <AccordionContent className="text-muted-foreground text-sm leading-relaxed">
+                      {item.answer}
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </div>
+
+            <div className="lg:col-span-5">
+              <PublicFaqChat waLink={waLink} />
+            </div>
           </div>
-        </section>
+        </Band>
 
-        {/* Kontak */}
-        <section id="kontak" className="scroll-mt-20 border-t">
-          <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-            <div className="grid gap-8 rounded-3xl bg-brand-beige p-8 text-primary md:grid-cols-2 md:p-12">
-              <div className="flex flex-col gap-4">
-                <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-                  Konsultasi Gratis
-                </span>
-                <h2 className="font-heading text-3xl font-semibold uppercase tracking-tight md:text-4xl">
-                  Hubungi Haoxing
-                </h2>
-                <p className="max-w-prose text-sm leading-relaxed md:text-base" />
-                {waLink && (
-                  <Button asChild size="lg" className="mt-2 w-fit rounded-full px-7 font-bold">
-                    <a href={waLink} {...WA_TARGET}>
-                      Chat Admin via WhatsApp <ArrowRight className="ml-1 size-4" />
+        <Band id="kontak">
+          <div
+            aria-hidden="true"
+            className="bg-primary/15 pointer-events-none absolute -bottom-48 -left-24 size-[30rem] rounded-full blur-[120px]"
+          />
+
+          <div className={cn(SECTION_PAD, 'relative flex flex-col gap-8 md:flex-row md:items-end md:justify-between')}>
+            <div className="flex max-w-2xl flex-col gap-4">
+              <SectionTag>Konsultasi gratis</SectionTag>
+              <h2 className="font-heading text-foreground text-4xl font-medium tracking-tighter text-balance md:text-6xl">
+                Siap mulai belajar Mandarin?
+              </h2>
+              <p className="text-muted-foreground max-w-xl text-base leading-relaxed md:text-lg">
+                Ceritakan target belajarmu, admin kami bantu pilih level dan jadwal yang paling cocok.
+              </p>
+            </div>
+            {waLink && (
+              <Button asChild size="lg" className={BTN}>
+                <a href={waLink} {...EXTERNAL_LINK}>
+                  Chat admin via WhatsApp
+                  <ArrowRight className="ml-1 size-4" />
+                </a>
+              </Button>
+            )}
+          </div>
+
+          <div className="relative grid gap-10 border-t px-6 py-12 md:grid-cols-12 md:px-10">
+            <div className="flex flex-col gap-4 md:col-span-5">
+              <BrandLogo className={cn('h-8 w-fit', LOGO_THEMED)} />
+              <p className="text-muted-foreground max-w-xs text-sm leading-relaxed">
+                Kursus bahasa Mandarin dengan Laoshi berpengalaman, online maupun offline.
+              </p>
+            </div>
+
+            <nav aria-label="Menu footer" className="md:col-span-3">
+              <p className="text-muted-foreground mb-4 font-mono text-xs">Navigasi</p>
+              <ul className="flex flex-col gap-2.5">
+                {NAV_ITEMS.map((item) => (
+                  <li key={item.href}>
+                    <a
+                      href={item.href}
+                      className="text-muted-foreground hover:text-foreground text-sm transition-colors"
+                    >
+                      {item.label}
                     </a>
-                  </Button>
-                )}
-              </div>
+                  </li>
+                ))}
+              </ul>
+            </nav>
 
-              <ul className="flex flex-col justify-center gap-4 rounded-2xl bg-background/70 p-6 text-sm md:text-base">
+            <div className="md:col-span-4">
+              <p className="text-muted-foreground mb-4 font-mono text-xs">Kontak</p>
+              <ul className="text-foreground/85 flex flex-col gap-3 text-sm">
                 {contact.address && (
                   <li className="flex items-start gap-3">
-                    <MapPin className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <MapPin className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{contact.address}</span>
                   </li>
                 )}
                 {contact.whatsapp && (
                   <li className="flex items-center gap-3">
-                    <Phone className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <Phone className="text-primary size-4 shrink-0" aria-hidden="true" />
                     <span>{contact.whatsapp}</span>
                   </li>
                 )}
                 {contact.instagram && (
                   <li className="flex items-center gap-3">
-                    <AtSign className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <AtSign className="text-primary size-4 shrink-0" aria-hidden="true" />
                     {igLink ? (
-                      <a href={igLink} {...WA_TARGET} className="underline-offset-4 hover:underline">
-                        {contact.instagram.replace(/^@/, "")}
+                      <a href={igLink} {...EXTERNAL_LINK} className="underline-offset-4 hover:underline">
+                        {contact.instagram.replace(/^@/, '')}
                       </a>
                     ) : (
-                      contact.instagram.replace(/^@/, "")
+                      <span>{contact.instagram.replace(/^@/, '')}</span>
                     )}
                   </li>
                 )}
               </ul>
             </div>
           </div>
-        </section>
+
+          <Separator />
+          <p className="text-muted-foreground relative px-6 py-6 text-xs md:px-10">
+            &copy; {new Date().getFullYear()} Haoxing Mandarin Center. Hak cipta dilindungi.
+          </p>
+        </Band>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t bg-background">
-        <div
-          className={cn(
-            "mx-auto flex max-w-6xl items-center justify-center px-6 py-8 text-center text-sm text-muted-foreground",
-          )}
-        >
-          <p>&copy; {new Date().getFullYear()} Haoxing Mandarin Center. Hak cipta dilindungi.</p>
-        </div>
-      </footer>
-
-      {/* Floating WhatsApp CTA */}
       {waLink && (
-        <a
-          href={waLink}
-          {...WA_TARGET}
-          aria-label="Chat Admin via WhatsApp"
-          className="fixed bottom-6 right-6 z-50 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3.5 text-sm font-bold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+        <Button
+          asChild
+          size="lg"
+          className="shadow-primary/30 fixed right-6 bottom-6 z-50 h-12 gap-2 rounded-full px-5 font-medium shadow-lg"
         >
-          <MessageCircle className="size-5 text-brand-peach" aria-hidden="true" />
-          <span className="hidden sm:inline">Chat Admin</span>
-        </a>
+          <a href={waLink} {...EXTERNAL_LINK} aria-label="Chat Admin via WhatsApp">
+            <MessageCircle className="size-5" aria-hidden="true" />
+            <span className="hidden sm:inline">Chat admin</span>
+          </a>
+        </Button>
       )}
     </div>
   );

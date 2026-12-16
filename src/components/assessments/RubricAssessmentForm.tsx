@@ -65,12 +65,9 @@ function clampScore(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
 
-export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
-  onSaveAssessment,
-}) => {
+export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({ onSaveAssessment }) => {
   const [studentId, setStudentId] = useState('');
-  const [assessmentType, setAssessmentType] =
-    useState<AssessmentTypeValue>('pretest_wawancara');
+  const [assessmentType, setAssessmentType] = useState<AssessmentTypeValue>('pretest_wawancara');
   const [track, setTrack] = useState<AssessmentTrack>('shuo');
   const [requestedLevel, setRequestedLevel] = useState('Shuo 2');
   const [finalLaoshiLevel, setFinalLaoshiLevel] = useState('');
@@ -92,7 +89,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
         scores.vocabScore +
         scores.communicationScore) /
         6) *
-        10
+        10,
     ) / 10;
 
   const handleScoreChange = (key: keyof RubricScoresPayload, rawValue: string) => {
@@ -117,9 +114,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
         setFinalLaoshiLevel(result.modelSuggestedLevel);
       }
     } catch (err) {
-      setFeedbackError(
-        err instanceof Error ? err.message : 'Gagal mendapatkan saran level AI.'
-      );
+      setFeedbackError(err instanceof Error ? err.message : 'Gagal mendapatkan saran level AI.');
     } finally {
       setPredicting(false);
     }
@@ -154,9 +149,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
         await onSaveAssessment();
       }
     } catch (err) {
-      setFeedbackError(
-        err instanceof Error ? err.message : 'Gagal menyimpan data penilaian.'
-      );
+      setFeedbackError(err instanceof Error ? err.message : 'Gagal menyimpan data penilaian.');
     } finally {
       setSaving(false);
     }
@@ -164,16 +157,15 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
-      {/* Informasi Siswa & Jalur Penilaian */}
-      <div className="rounded-xl border bg-card p-5 shadow-xs">
+      <div className="bg-card rounded-xl border p-5 shadow-xs">
         <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-semibold">Informasi Penilaian</h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Lengkapi data siswa, jenis evaluasi, dan jalur level (Shuo / HSK).
             </p>
           </div>
-          <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-xs font-medium tabular-nums">
+          <div className="bg-muted/40 rounded-lg border px-3 py-1.5 text-xs font-medium tabular-nums">
             Rata-rata Rubrik: <span className="font-bold">{averageScore}</span> / 100
           </div>
         </div>
@@ -189,7 +181,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
               placeholder="Contoh: STD-001"
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             />
           </div>
 
@@ -201,7 +193,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               id="assessment-type"
               value={assessmentType}
               onChange={(e) => setAssessmentType(e.target.value as AssessmentTypeValue)}
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             >
               <option value="pretest_wawancara">Pre-test Wawancara</option>
               <option value="nilai_akhir_kelas">Nilai Akhir Kelas</option>
@@ -216,7 +208,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               id="assessment-track"
               value={track}
               onChange={(e) => setTrack(e.target.value as AssessmentTrack)}
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             >
               <option value="shuo">Shuo (1 - 5)</option>
               <option value="hsk">HSK</option>
@@ -233,16 +225,15 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               value={requestedLevel}
               onChange={(e) => setRequestedLevel(e.target.value)}
               placeholder="Contoh: Shuo 2 atau HSK 3"
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             />
           </div>
         </div>
       </div>
 
-      {/* Input Nilai Akademik Per Kriteria (Sejajar) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
             Input Nilai Akademik Per Kriteria
           </h2>
         </div>
@@ -253,23 +244,18 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
             return (
               <div
                 key={item.key}
-                className="flex h-full flex-col justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs"
+                className="bg-card flex h-full flex-col justify-between gap-3 rounded-xl border p-4 shadow-xs"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <label
-                      htmlFor={inputId}
-                      className="text-sm font-semibold leading-5"
-                    >
+                    <label htmlFor={inputId} className="text-sm leading-5 font-semibold">
                       {item.label}
                     </label>
-                    <span className="shrink-0 rounded-md border bg-muted/50 px-2 py-0.5 text-xs font-medium tabular-nums">
+                    <span className="bg-muted/50 shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums">
                       Maks 100
                     </span>
                   </div>
-                  <p className="min-h-[2.5rem] text-xs leading-5 text-muted-foreground">
-                    {item.description}
-                  </p>
+                  <p className="text-muted-foreground min-h-[2.5rem] text-xs leading-5">{item.description}</p>
                 </div>
 
                 <input
@@ -279,7 +265,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
                   max={100}
                   value={scores[item.key]}
                   onChange={(e) => handleScoreChange(item.key, e.target.value)}
-                  className="mt-auto h-10 w-full rounded-lg border bg-background px-3 text-sm tabular-nums"
+                  className="bg-background mt-auto h-10 w-full rounded-lg border px-3 text-sm tabular-nums"
                 />
               </div>
             );
@@ -287,12 +273,11 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
         </div>
       </div>
 
-      {/* Saran Level AI & Keputusan Final Laoshi */}
-      <div className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
+      <div className="bg-card space-y-4 rounded-xl border p-5 shadow-xs">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-semibold">Saran AI &amp; Keputusan Laoshi</h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Saran sistem bersifat rekomendasi; keputusan akhir tetap ditentukan Laoshi.
             </p>
           </div>
@@ -300,23 +285,22 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
             type="button"
             disabled={predicting}
             onClick={() => void handlePredict()}
-            className="h-10 shrink-0 rounded-lg border bg-background px-4 text-sm font-medium hover:bg-muted/50 disabled:opacity-50"
+            className="bg-background hover:bg-muted/50 h-10 shrink-0 rounded-lg border px-4 text-sm font-medium disabled:opacity-50"
           >
             {predicting ? 'Menghitung Saran AI...' : 'Hitung Saran Level AI'}
           </button>
         </div>
 
         {prediction && (
-          <div className="space-y-1 rounded-lg border bg-muted/40 p-3.5 text-sm">
+          <div className="bg-muted/40 space-y-1 rounded-lg border p-3.5 text-sm">
             <div className="font-semibold">
-              Rekomendasi: {prediction.modelSuggestedLevel} • Skor Total: {prediction.totalScore} • Kategori: {prediction.kategori}
+              Rekomendasi: {prediction.modelSuggestedLevel} • Skor Total: {prediction.totalScore} • Kategori:{' '}
+              {prediction.kategori}
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Model: {prediction.model} ({prediction.aiStatus}) — {prediction.aiMessage}
             </p>
-            {prediction.catatan && (
-              <p className="text-xs text-muted-foreground">Catatan: {prediction.catatan}</p>
-            )}
+            {prediction.catatan && <p className="text-muted-foreground text-xs">Catatan: {prediction.catatan}</p>}
           </div>
         )}
 
@@ -331,7 +315,7 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               value={finalLaoshiLevel}
               onChange={(e) => setFinalLaoshiLevel(e.target.value)}
               placeholder="Contoh: Shuo 2"
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             />
           </div>
 
@@ -345,14 +329,14 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
               value={laoshiNotes}
               onChange={(e) => setLaoshiNotes(e.target.value)}
               placeholder="Catatan tambahan untuk siswa atau validasi"
-              className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+              className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
             />
           </div>
         </div>
       </div>
 
       {feedbackError && (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm font-medium text-destructive">
+        <div className="border-destructive/30 bg-destructive/10 text-destructive rounded-xl border p-3.5 text-sm font-medium">
           {feedbackError}
         </div>
       )}
@@ -374,14 +358,14 @@ export const RubricAssessmentForm: React.FC<RubricAssessmentFormProps> = ({
             setFeedbackError(null);
             setFeedbackSuccess(null);
           }}
-          className="h-10 rounded-lg border bg-background px-4 text-sm font-medium hover:bg-muted/50"
+          className="bg-background hover:bg-muted/50 h-10 rounded-lg border px-4 text-sm font-medium"
         >
           Reset Nilai
         </button>
         <button
           type="submit"
           disabled={saving}
-          className="h-10 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          className="bg-primary text-primary-foreground h-10 rounded-lg px-5 text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {saving ? 'Menyimpan...' : 'Simpan Penilaian'}
         </button>

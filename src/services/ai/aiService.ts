@@ -1,56 +1,52 @@
-import { AUTH_MODE } from "@/services/auth/authService";
-import {
-  ApiError,
-  type FaqResult,
-  type LevelRecommendation,
-  type PretestScores,
-} from "@/types/ai.type";
+import { ApiClientError } from '@/lib/api/apiError';
+import { apiPost } from '@/lib/api/axiosClient';
+import { ApiError, type FaqResult, type LevelRecommendation, type PretestScores } from '@/types/ai.type';
+import type { FaqAskResult } from '@/types/faq.types';
 
-import { mockAskFaq, mockPredictLevel } from "./mockAiService";
+const FAQ_TIMEOUT_MS = 45_000;
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
+function mapApiError(err: unknown): ApiError {
+  if (err instanceof ApiClientError) {
+    const code =
+      err.status === 429
+        ? 'rate_limited'
+        : err.status === 504
+          ? 'timeout'
+          : err.status && err.status >= 500
+            ? 'server_error'
+            : 'unknown';
+    return new ApiError(err.status ?? 0, code, err.message);
+  }
+  return new ApiError(0, 'network', 'Tidak dapat terhubung ke server. Periksa koneksi, lalu coba lagi.');
+}
 
-/**
- * Backend bisa menunggu layanan AI yang "tidur" sampai sekitar 80 detik (2 percobaan).
- * Frontend menunggu sedikit lebih lama supaya pesan error berasal dari backend, bukan dari sini.
- */
-const REQUEST_TIMEOUT_MS = 100_000;
-
-async function post<T>(path: string, token: string, body: unknown): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  let res: Response;
+export async function askFaq(_token: string, question: string): Promise<FaqResult> {
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-      signal: controller.signal,
+    const res = await apiPost<FaqAskResult>(
+      '/faq',
+      {
+        pertanyaan: question.trim(),
+      },
+      {
+        timeout: FAQ_TIMEOUT_MS,
+      },
+    );
+    return {
+      answer: res.jawaban,
+      sources: res.sumber ?? [],
+      mode: res.mode === 'fallback' ? 'fallback' : 'generative',
+    };
+  } catch (err) {
+    throw mapApiError(err);
+  }
+}
+
+export async function predictLevel(_token: string, scores: PretestScores): Promise<LevelRecommendation> {
+  try {
+    return await apiPost<LevelRecommendation>('/assessments/predict-level', scores, {
+      timeout: FAQ_TIMEOUT_MS,
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new ApiError(0, "timeout", "Permintaan terlalu lama. Coba lagi sebentar lagi.");
-    }
-    throw new ApiError(0, "network", "Tidak dapat terhubung ke server. Periksa koneksi, lalu coba lagi.");
-  } finally {
-    clearTimeout(timer);
+    throw mapApiError(err);
   }
-
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(res.status, e?.code ?? "unknown", e?.message ?? "Terjadi kesalahan. Coba lagi.");
-  }
-  return data as T;
-}
-
-export function askFaq(token: string, question: string): Promise<FaqResult> {
-  if (AUTH_MODE === "mock") return mockAskFaq(question);
-  return post<FaqResult>("/ai/faq", token, { pertanyaan: question });
-}
-
-export function predictLevel(token: string, scores: PretestScores): Promise<LevelRecommendation> {
-  if (AUTH_MODE === "mock") return mockPredictLevel(scores);
-  return post<LevelRecommendation>("/ai/predict-level", token, scores);
 }
