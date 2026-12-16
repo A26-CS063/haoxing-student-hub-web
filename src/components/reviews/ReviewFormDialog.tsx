@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { reviewFormSchema, type ReviewFormValues } from '@/schemas/review.schema';
 import type { ReviewResponse } from '@/types/review.types';
@@ -37,6 +38,7 @@ export function ReviewFormDialog({
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
@@ -94,17 +96,24 @@ export function ReviewFormDialog({
 
               <Field data-invalid={Boolean(errors.rating)}>
                 <FieldLabel htmlFor="rev-rating">Rating (1–5) *</FieldLabel>
-                <select
-                  id="rev-rating"
-                  {...register('rating')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  {[5, 4, 3, 2, 1].map((r) => (
-                    <option key={r} value={r}>
-                      {r} Bintang
-                    </option>
-                  ))}
-                </select>
+                <Controller
+                  control={control}
+                  name="rating"
+                  render={({ field }) => (
+                    <Select value={String(field.value)} onValueChange={(value) => field.onChange(Number(value))}>
+                      <SelectTrigger id="rev-rating" className="w-full" aria-invalid={Boolean(errors.rating)}>
+                        <SelectValue placeholder="Pilih rating" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[5, 4, 3, 2, 1].map((ratingOption) => (
+                          <SelectItem key={ratingOption} value={String(ratingOption)}>
+                            {ratingOption} Bintang
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.rating]} />
               </Field>
 
@@ -116,15 +125,29 @@ export function ReviewFormDialog({
 
               <Field data-invalid={Boolean(errors.sentimentLabel)}>
                 <FieldLabel htmlFor="rev-sentiment">Sentimen</FieldLabel>
-                <select
-                  id="rev-sentiment"
-                  {...register('sentimentLabel')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  <option value="">Belum Berlabel</option>
-                  <option value="positif">Positif</option>
-                  <option value="negatif">Negatif</option>
-                </select>
+                <Controller
+                  control={control}
+                  name="sentimentLabel"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ? field.value : '__none__'}
+                      onValueChange={(value) => field.onChange(value === '__none__' ? '' : value)}
+                    >
+                      <SelectTrigger
+                        id="rev-sentiment"
+                        className="w-full"
+                        aria-invalid={Boolean(errors.sentimentLabel)}
+                      >
+                        <SelectValue placeholder="Belum Berlabel" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Belum Berlabel</SelectItem>
+                        <SelectItem value="positif">Positif</SelectItem>
+                        <SelectItem value="negatif">Negatif</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.sentimentLabel]} />
               </Field>
             </div>

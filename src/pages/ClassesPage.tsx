@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Edit3, Eye, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Edit3, Eye, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 
 import { ClassDetailDialog, ClassFormDialog } from '@/components/classes/ClassDialogs';
 import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
@@ -8,6 +8,7 @@ import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import {
   useClassDetailQuery,
@@ -16,6 +17,7 @@ import {
   useDeleteClassMutation,
   useUpdateClassMutation,
 } from '@/hooks/queries/useClassesQueries';
+import { usePeriodsListQuery, useProgramsListQuery, useTeachersListQuery } from '@/hooks/queries/useProgramsQueries';
 import { ApiClientError, getErrorMessage, type ApiConflictDetail } from '@/lib/api/apiError';
 import type { ClassFormValues } from '@/schemas/class.schema';
 import type { ClassScheduleSummary } from '@/types/class.types';
@@ -48,6 +50,9 @@ export const ClassesPage: React.FC = () => {
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } = useClassesListQuery(queryParams);
+  const periodsQuery = usePeriodsListQuery();
+  const programsQuery = useProgramsListQuery({});
+  const teachersQuery = useTeachersListQuery();
   const detailQuery = useClassDetailQuery(detailClassId);
 
   const createMutation = useCreateClassMutation();
@@ -201,7 +206,7 @@ export const ClassesPage: React.FC = () => {
               type="button"
               variant="outline"
               size="icon"
-              className="size-8 rounded-lg"
+              className="size-8 rounded-none"
               onClick={() => setDetailClassId(row.classId)}
               title="Detail & Siswa Terdaftar"
               aria-label="Detail & Siswa Terdaftar"
@@ -214,7 +219,7 @@ export const ClassesPage: React.FC = () => {
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="size-8 rounded-lg"
+                  className="size-8 rounded-none"
                   onClick={() => handleOpenEdit(row)}
                   title="Edit Kelas"
                   aria-label="Edit Kelas"
@@ -225,10 +230,19 @@ export const ClassesPage: React.FC = () => {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="text-destructive hover:text-destructive size-8 rounded-lg"
+                  disabled={row.enrolledCount > 0}
+                  className="text-destructive hover:text-destructive size-8 rounded-none"
                   onClick={() => setDeletingClass(row)}
-                  title="Hapus Kelas"
-                  aria-label="Hapus Kelas"
+                  title={
+                    row.enrolledCount > 0
+                      ? 'Tidak dapat dihapus karena masih ada siswa terdaftar'
+                      : 'Hapus Kelas'
+                  }
+                  aria-label={
+                    row.enrolledCount > 0
+                      ? 'Tidak dapat dihapus karena masih ada siswa terdaftar'
+                      : 'Hapus Kelas'
+                  }
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -299,47 +313,86 @@ export const ClassesPage: React.FC = () => {
         emptyMessage="Belum ada jadwal kelas yang cocok."
         toolbar={
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div className="flex flex-wrap gap-2.5">
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
+            <div className="flex flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setPage(1);
+                    setSearch(e.target.value);
+                  }}
+                  placeholder="Cari nama kelas, kelompok, ruang..."
+                  className="bg-background text-foreground h-9 w-full rounded-none border py-1.5 pr-3 pl-9 text-sm"
+                />
+              </div>
+
+              <Select
+                value={periodIdFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setSearch(e.target.value);
+                  setPeriodIdFilter(value === '__all__' ? '' : value);
                 }}
-                placeholder="Cari ID, kelompok, ruang, program, guru..."
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
-              />
-              <input
-                type="text"
-                value={periodIdFilter}
-                onChange={(e) => {
+              >
+                <SelectTrigger className="w-[170px] rounded-none" aria-label="Filter periode">
+                  <SelectValue placeholder="Semua Periode" />
+                </SelectTrigger>
+                <SelectContent className="rounded-none">
+                  <SelectItem value="__all__" className="rounded-none">
+                    Semua Periode
+                  </SelectItem>
+                  {(periodsQuery.data ?? []).map((period) => (
+                    <SelectItem key={period.periodId} value={period.periodId} className="rounded-none">
+                      {period.month}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={programIdFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setPeriodIdFilter(e.target.value);
+                  setProgramIdFilter(value === '__all__' ? '' : value);
                 }}
-                placeholder="ID Periode..."
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
-              />
-              <input
-                type="text"
-                value={programIdFilter}
-                onChange={(e) => {
+              >
+                <SelectTrigger className="w-[190px] rounded-none" aria-label="Filter program">
+                  <SelectValue placeholder="Semua Program" />
+                </SelectTrigger>
+                <SelectContent className="rounded-none">
+                  <SelectItem value="__all__" className="rounded-none">
+                    Semua Program
+                  </SelectItem>
+                  {(programsQuery.data ?? []).map((program) => (
+                    <SelectItem key={program.programId} value={program.programId} className="rounded-none">
+                      {program.programName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={teacherIdFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setProgramIdFilter(e.target.value);
+                  setTeacherIdFilter(value === '__all__' ? '' : value);
                 }}
-                placeholder="ID Program..."
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
-              />
-              <input
-                type="text"
-                value={teacherIdFilter}
-                onChange={(e) => {
-                  setPage(1);
-                  setTeacherIdFilter(e.target.value);
-                }}
-                placeholder="ID Pengajar..."
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
-              />
+              >
+                <SelectTrigger className="w-[180px] rounded-none" aria-label="Filter pengajar">
+                  <SelectValue placeholder="Semua Pengajar" />
+                </SelectTrigger>
+                <SelectContent className="rounded-none">
+                  <SelectItem value="__all__" className="rounded-none">
+                    Semua Pengajar
+                  </SelectItem>
+                  {(teachersQuery.data ?? []).map((teacher) => (
+                    <SelectItem key={teacher.teacherId} value={teacher.teacherId} className="rounded-none">
+                      {teacher.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {(search || periodIdFilter || programIdFilter || teacherIdFilter) && (
@@ -347,7 +400,7 @@ export const ClassesPage: React.FC = () => {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 rounded-lg px-3 text-xs"
+                className="h-9 rounded-none px-3 text-xs"
                 onClick={() => {
                   setPage(1);
                   setSearch('');

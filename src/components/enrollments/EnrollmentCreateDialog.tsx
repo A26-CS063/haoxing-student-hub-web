@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, ShieldCheck } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Check, ChevronsUpDown, Loader2, Search, ShieldCheck } from 'lucide-react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,13 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useClassesListQuery } from '@/hooks/queries/useClassesQueries';
 import { useCheckEnrollmentConflictMutation } from '@/hooks/queries/useEnrollmentsQueries';
+import { useStudentsListQuery } from '@/hooks/queries/useStudentsQueries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { cn } from '@/lib/utils';
 import { enrollmentFormSchema, type EnrollmentFormValues } from '@/schemas/enrollment.schema';
 import type { EnrollmentCheckResult } from '@/types/enrollment.types';
 
@@ -33,10 +39,31 @@ export function EnrollmentCreateDialog({
   onSubmitValues,
 }: EnrollmentCreateDialogProps) {
   const [checkResult, setCheckResult] = useState<EnrollmentCheckResult | null>(null);
+  const [studentPickerOpen, setStudentPickerOpen] = useState(false);
+  const [classPickerOpen, setClassPickerOpen] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [classSearch, setClassSearch] = useState('');
+  const [selectedStudentLabel, setSelectedStudentLabel] = useState('');
+  const [selectedClassLabel, setSelectedClassLabel] = useState('');
+
+  const debouncedStudentSearch = useDebouncedValue(studentSearch, 250);
+  const debouncedClassSearch = useDebouncedValue(classSearch, 250);
+
+  const studentsQuery = useStudentsListQuery({
+    search: debouncedStudentSearch.trim() || undefined,
+    page: 1,
+    pageSize: 20,
+  });
+  const classesQuery = useClassesListQuery({
+    search: debouncedClassSearch.trim() || undefined,
+    page: 1,
+    limit: 20,
+  });
   const checkConflictMutation = useCheckEnrollmentConflictMutation();
 
   const {
     register,
+    control,
     handleSubmit,
     getValues,
     reset,
@@ -53,6 +80,11 @@ export function EnrollmentCreateDialog({
 
   useEffect(() => {
     if (!open) return;
+    setStudentSearch('');
+    setClassSearch('');
+    setSelectedStudentLabel('');
+    setSelectedClassLabel('');
+    setCheckResult(null);
     reset({
       studentId: '',
       classId: '',
@@ -79,25 +111,161 @@ export function EnrollmentCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="rounded-none sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Tambah Pendaftaran Kelas</DialogTitle>
           <DialogDescription>
-            Cek kuota dan bentrok jadwal terlebih dahulu sebelum mendaftarkan siswa.
+            Cari siswa dan jadwal kelas berdasarkan nama, lalu cek kuota &amp; bentrok jadwal.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmitValues)} noValidate>
           <FieldGroup className="gap-4">
             <Field data-invalid={Boolean(errors.studentId)}>
-              <FieldLabel htmlFor="enr-student">ID Siswa *</FieldLabel>
-              <Input id="enr-student" {...register('studentId')} placeholder="HX-26101" />
+              <FieldLabel htmlFor="enr-student">Siswa *</FieldLabel>
+              <Controller
+                control={control}
+                name="studentId"
+                render={({ field }) => (
+                  <Popover open={studentPickerOpen} onOpenChange={setStudentPickerOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="enr-student"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={studentPickerOpen}
+                        aria-invalid={Boolean(errors.studentId)}
+                        className="h-9 w-full justify-between rounded-none px-3 font-normal"
+                      >
+                        <span className={cn('truncate', !field.value && 'text-muted-foreground')}>
+                          {selectedStudentLabel || (field.value ? field.value : 'Cari & pilih siswa...')}
+                        </span>
+                        <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-(--radix-popover-trigger-width) rounded-none p-0" align="start">
+                      <div className="flex items-center border-b px-3">
+                        <Search className="text-muted-foreground mr-2 size-4 shrink-0" />
+                        <Input
+                          value={studentSearch}
+                          onChange={(event) => setStudentSearch(event.target.value)}
+                          placeholder="Ketik nama, kode, atau WA..."
+                          className="h-9 rounded-none border-0 px-0 shadow-none focus-visible:ring-0"
+                        />
+                      </div>
+                      <div className="max-h-56 overflow-y-auto p-1">
+                        {studentsQuery.isLoading ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">Memuat siswa...</div>
+                        ) : (studentsQuery.data?.items ?? []).length === 0 ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">
+                            Siswa tidak ditemukan.
+                          </div>
+                        ) : (
+                          (studentsQuery.data?.items ?? []).map((student) => {
+                            const label = `${student.fullName} (${student.studentCode || student.studentId})`;
+                            const isSelected = field.value === student.studentId;
+                            return (
+                              <button
+                                key={student.studentId}
+                                type="button"
+                                onClick={() => {
+                                  field.onChange(student.studentId);
+                                  setSelectedStudentLabel(label);
+                                  setCheckResult(null);
+                                  setStudentPickerOpen(false);
+                                }}
+                                className={cn(
+                                  'hover:bg-accent hover:text-accent-foreground flex w-full items-center justify-between px-2.5 py-2 text-left text-sm',
+                                  isSelected && 'bg-accent/60 font-medium',
+                                )}
+                              >
+                                <span className="truncate">{label}</span>
+                                {isSelected && <Check className="text-primary size-4 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              />
               <FieldError errors={[errors.studentId]} />
             </Field>
 
             <Field data-invalid={Boolean(errors.classId)}>
-              <FieldLabel htmlFor="enr-class">ID Kelas *</FieldLabel>
-              <Input id="enr-class" {...register('classId')} placeholder="CLS-202604-01" />
+              <FieldLabel htmlFor="enr-class">Jadwal Kelas *</FieldLabel>
+              <Controller
+                control={control}
+                name="classId"
+                render={({ field }) => (
+                  <Popover open={classPickerOpen} onOpenChange={setClassPickerOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="enr-class"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={classPickerOpen}
+                        aria-invalid={Boolean(errors.classId)}
+                        className="h-9 w-full justify-between rounded-none px-3 font-normal"
+                      >
+                        <span className={cn('truncate', !field.value && 'text-muted-foreground')}>
+                          {selectedClassLabel || (field.value ? field.value : 'Cari & pilih jadwal kelas...')}
+                        </span>
+                        <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-(--radix-popover-trigger-width) rounded-none p-0" align="start">
+                      <div className="flex items-center border-b px-3">
+                        <Search className="text-muted-foreground mr-2 size-4 shrink-0" />
+                        <Input
+                          value={classSearch}
+                          onChange={(event) => setClassSearch(event.target.value)}
+                          placeholder="Ketik program, kelompok, ruang..."
+                          className="h-9 rounded-none border-0 px-0 shadow-none focus-visible:ring-0"
+                        />
+                      </div>
+                      <div className="max-h-56 overflow-y-auto p-1">
+                        {classesQuery.isLoading ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">
+                            Memuat jadwal kelas...
+                          </div>
+                        ) : (classesQuery.data?.classes ?? []).length === 0 ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">
+                            Kelas tidak ditemukan.
+                          </div>
+                        ) : (
+                          (classesQuery.data?.classes ?? []).map((classItem) => {
+                            const label = `${classItem.program.programName} — ${classItem.groupName} (${classItem.startTime}–${classItem.endTime} • sisa ${classItem.remainingQuota})`;
+                            const isSelected = field.value === classItem.classId;
+                            return (
+                              <button
+                                key={classItem.classId}
+                                type="button"
+                                onClick={() => {
+                                  field.onChange(classItem.classId);
+                                  setSelectedClassLabel(label);
+                                  setCheckResult(null);
+                                  setClassPickerOpen(false);
+                                }}
+                                className={cn(
+                                  'hover:bg-accent hover:text-accent-foreground flex w-full items-center justify-between px-2.5 py-2 text-left text-sm',
+                                  isSelected && 'bg-accent/60 font-medium',
+                                )}
+                              >
+                                <span className="truncate">{label}</span>
+                                {isSelected && <Check className="text-primary size-4 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              />
               <FieldError errors={[errors.classId]} />
             </Field>
 
@@ -106,6 +274,7 @@ export function EnrollmentCreateDialog({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="rounded-none"
                 disabled={checkConflictMutation.isPending}
                 onClick={() => void handleCheckConflict()}
               >
@@ -149,14 +318,21 @@ export function EnrollmentCreateDialog({
 
             <Field data-invalid={Boolean(errors.learningMode)}>
               <FieldLabel htmlFor="enr-mode">Mode Belajar</FieldLabel>
-              <select
-                id="enr-mode"
-                {...register('learningMode')}
-                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-              >
-                <option value="offline">Offline</option>
-                <option value="online">Online</option>
-              </select>
+              <Controller
+                control={control}
+                name="learningMode"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="enr-mode" className="w-full" aria-invalid={Boolean(errors.learningMode)}>
+                      <SelectValue placeholder="Pilih mode belajar" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="offline">Offline</SelectItem>
+                      <SelectItem value="online">Online</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
               <FieldError errors={[errors.learningMode]} />
             </Field>
 

@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 export interface PortalStatItem {
   label: string;
   value: string | number;
   tone?: 'default' | 'success' | 'warning' | 'danger';
+  isLoading?: boolean;
 }
 
 interface PortalPageHeaderProps {
@@ -62,17 +64,21 @@ export function PortalPageHeader({ tag, title, description, badge, actions, stat
         >
           {stats.map((stat) => (
             <div key={stat.label} className="flex flex-col gap-1 px-6 py-4 md:px-8">
-              <p
-                className={cn(
-                  'font-heading text-2xl font-medium tracking-tighter md:text-3xl',
-                  stat.tone === 'success' && 'text-emerald-700 dark:text-emerald-400',
-                  stat.tone === 'warning' && 'text-amber-700 dark:text-amber-400',
-                  stat.tone === 'danger' && 'text-rose-700 dark:text-rose-400',
-                  (!stat.tone || stat.tone === 'default') && 'text-foreground',
-                )}
-              >
-                {stat.value}
-              </p>
+              {stat.isLoading ? (
+                <Skeleton className="my-0.5 h-8 w-32 rounded-none" />
+              ) : (
+                <p
+                  className={cn(
+                    'font-heading text-2xl font-medium tracking-tighter md:text-3xl',
+                    stat.tone === 'success' && 'text-emerald-700 dark:text-emerald-400',
+                    stat.tone === 'warning' && 'text-amber-700 dark:text-amber-400',
+                    stat.tone === 'danger' && 'text-rose-700 dark:text-rose-400',
+                    (!stat.tone || stat.tone === 'default') && 'text-foreground',
+                  )}
+                >
+                  {stat.value}
+                </p>
+              )}
               <p className="text-muted-foreground font-mono text-xs">{stat.label}</p>
             </div>
           ))}

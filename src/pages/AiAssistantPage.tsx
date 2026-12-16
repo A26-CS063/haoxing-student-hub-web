@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { format } from 'date-fns';
+import type { DateRange } from 'react-day-picker';
 import {
   ArrowUp,
   Check,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 
 import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
+import { DateRangePicker } from '@/components/portal/DateRangePicker';
 import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
@@ -33,6 +36,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/context/AuthContext';
@@ -54,9 +58,6 @@ const EXAMPLES = [
 ];
 
 const THREAD_HEIGHT = 'h-[60svh] min-h-96';
-
-const SELECT_CLASS =
-  'border-input bg-background h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]';
 
 type ActiveTab = 'ask' | 'history';
 
@@ -92,8 +93,7 @@ export default function AiAssistantPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<FaqQueryStatusType | ''>('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [deletingItem, setDeletingItem] = useState<FaqHistoryRecord | null>(null);
 
@@ -101,12 +101,12 @@ export default function AiAssistantPage() {
     () => ({
       search: search.trim() || undefined,
       status: statusFilter || undefined,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
+      startDate: dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : undefined,
+      endDate: dateRange?.from ? format(dateRange.to ?? dateRange.from, 'yyyy-MM-dd') : undefined,
       page,
       limit: 10,
     }),
-    [search, statusFilter, startDate, endDate, page],
+    [search, statusFilter, dateRange, page],
   );
 
   const historyQuery = useFaqHistoryQuery(historyParams, Boolean(session));
@@ -216,12 +216,11 @@ export default function AiAssistantPage() {
   function handleResetFilters() {
     setSearch('');
     setStatusFilter('');
-    setStartDate('');
-    setEndDate('');
+    setDateRange(undefined);
     setPage(1);
   }
 
-  const hasActiveFilter = Boolean(search || statusFilter || startDate || endDate);
+  const hasActiveFilter = Boolean(search || statusFilter || dateRange?.from);
 
   const hasThread = entries.length > 0 || pendingQuestion !== null || failed !== null;
 
@@ -574,46 +573,46 @@ export default function AiAssistantPage() {
             </div>
           </div>
 
-          <div className="grid gap-2.5 border-t px-6 py-4 sm:grid-cols-2 md:px-10 lg:grid-cols-4">
+          <div className="grid gap-2.5 border-t px-6 py-4 sm:grid-cols-2 md:px-10 lg:grid-cols-3">
             <Input
               type="text"
               placeholder="Cari pertanyaan / jawaban..."
               value={search}
+              className="rounded-none"
               onChange={(e) => {
                 setPage(1);
                 setSearch(e.target.value);
               }}
             />
-            <select
-              value={statusFilter}
-              onChange={(e) => {
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(value) => {
                 setPage(1);
-                setStatusFilter(e.target.value as FaqQueryStatusType | '');
+                setStatusFilter(value === '__all__' ? '' : (value as FaqQueryStatusType));
               }}
-              className={SELECT_CLASS}
-              aria-label="Filter status"
             >
-              <option value="">Semua Status</option>
-              <option value="success">Berhasil (success)</option>
-              <option value="failed">Gagal (failed)</option>
-            </select>
-            <Input
-              type="date"
-              aria-label="Tanggal mulai"
-              value={startDate}
-              onChange={(e) => {
+              <SelectTrigger className="w-full rounded-none" aria-label="Filter status">
+                <SelectValue placeholder="Semua Status" />
+              </SelectTrigger>
+              <SelectContent className="rounded-none">
+                <SelectItem value="__all__" className="rounded-none">
+                  Semua Status
+                </SelectItem>
+                <SelectItem value="success" className="rounded-none">
+                  Berhasil (success)
+                </SelectItem>
+                <SelectItem value="failed" className="rounded-none">
+                  Gagal (failed)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <DateRangePicker
+              value={dateRange}
+              onChange={(range) => {
                 setPage(1);
-                setStartDate(e.target.value);
+                setDateRange(range);
               }}
-            />
-            <Input
-              type="date"
-              aria-label="Tanggal akhir"
-              value={endDate}
-              onChange={(e) => {
-                setPage(1);
-                setEndDate(e.target.value);
-              }}
+              align="end"
             />
           </div>
 

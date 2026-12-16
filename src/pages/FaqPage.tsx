@@ -1,13 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { format } from 'date-fns';
 import { RefreshCw, Trash2 } from 'lucide-react';
+import type { DateRange } from 'react-day-picker';
 import { toast } from 'sonner';
 
 import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
 import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
+import { DateRangePicker } from '@/components/portal/DateRangePicker';
 import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { useFaqHistoryQuery, useFaqMutations } from '@/hooks/queries/useFaqQueries';
 import { getErrorMessage } from '@/lib/api/apiError';
@@ -21,20 +25,19 @@ export function FaqPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<FaqQueryStatusType | ''>('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [page, setPage] = useState(1);
 
   const queryParams = useMemo(
     () => ({
       search: search.trim() || undefined,
       status: statusFilter || undefined,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
+      startDate: dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : undefined,
+      endDate: dateRange?.from ? format(dateRange.to ?? dateRange.from, 'yyyy-MM-dd') : undefined,
       page,
       limit: 20,
     }),
-    [search, statusFilter, startDate, endDate, page],
+    [search, statusFilter, dateRange, page],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } = useFaqHistoryQuery(queryParams);
@@ -257,35 +260,36 @@ export function FaqPage() {
               }}
               className="bg-background h-9 rounded-lg border px-3 text-sm"
             />
-            <select
-              value={statusFilter}
-              onChange={(e) => {
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(value) => {
                 setPage(1);
-                setStatusFilter(e.target.value as FaqQueryStatusType | '');
+                setStatusFilter(value === '__all__' ? '' : (value as FaqQueryStatusType));
               }}
-              className="bg-background h-9 rounded-lg border px-3 text-sm"
             >
-              <option value="">Semua Status</option>
-              <option value="success">Berhasil (success)</option>
-              <option value="failed">Gagal (failed)</option>
-            </select>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => {
+              <SelectTrigger className="w-full rounded-none sm:w-[190px]">
+                <SelectValue placeholder="Semua Status" />
+              </SelectTrigger>
+              <SelectContent className="rounded-none">
+                <SelectItem value="__all__" className="rounded-none">
+                  Semua Status
+                </SelectItem>
+                <SelectItem value="success" className="rounded-none">
+                  Berhasil (success)
+                </SelectItem>
+                <SelectItem value="failed" className="rounded-none">
+                  Gagal (failed)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <DateRangePicker
+              value={dateRange}
+              onChange={(range) => {
                 setPage(1);
-                setStartDate(e.target.value);
+                setDateRange(range);
               }}
-              className="bg-background h-9 rounded-lg border px-3 text-sm"
-            />
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setPage(1);
-                setEndDate(e.target.value);
-              }}
-              className="bg-background h-9 rounded-lg border px-3 text-sm"
+              className="sm:w-[270px]"
+              align="end"
             />
           </div>
         }

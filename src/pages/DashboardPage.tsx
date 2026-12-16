@@ -17,7 +17,6 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
   '/portal/keuangan': 'Pantau dan kelola transaksi serta laporan keuangan.',
   '/portal/ulasan': 'Lihat dan kelola ulasan serta testimoni siswa.',
   '/portal/asisten-ai': 'Tanya FAQ program/jadwal dan cek riwayat respons AI.',
-  '/portal/rekomendasi-level': 'Uji coba simulasi prediksi level berdasarkan skor pre-test, listening, dan grammar.',
   '/portal/cms': 'Edit konten landing page, pratinjau, dan publikasikan.',
 };
 

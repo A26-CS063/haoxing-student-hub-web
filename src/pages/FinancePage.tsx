@@ -1,5 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Edit3, Eye, Plus, Printer, RefreshCw, Trash2, XCircle } from 'lucide-react';
+import { format, subDays, subMonths } from 'date-fns';
+import { id as indonesianLocale } from 'date-fns/locale';
+import {
+  CalendarIcon,
+  CheckCircle2,
+  Download,
+  Edit3,
+  Eye,
+  Plus,
+  Printer,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import type { DateRange } from 'react-day-picker';
 import { toast } from 'sonner';
 
 import {
@@ -9,12 +23,16 @@ import {
   RefundFormDialog,
 } from '@/components/finance/FinanceDialogs';
 import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
-import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
+import { DataTable, TableSkeletonRows, type DataTableColumn } from '@/components/portal/DataTable';
 import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -25,6 +43,8 @@ import {
   useFinanceRefundsQuery,
   useFinanceSummaryQuery,
 } from '@/hooks/queries/useFinanceQueries';
+import logoHaoxing from '@/assets/logo-haoxing.png';
+import { buildPrintReportHtml } from '@/lib/finance/buildPrintReportHtml';
 import { getErrorMessage } from '@/lib/api/apiError';
 import type { LedgerFormValues, PaymentFormValues, RefundFormValues } from '@/schemas/finance.schema';
 import { financeService } from '@/services/finance/finance.service';
@@ -43,6 +63,15 @@ import {
 } from '@/types/finance.types';
 
 type FinanceTab = 'overview' | 'ledger' | 'payments' | 'refunds';
+type PeriodPreset = 'all' | 'today' | '7d' | '1m' | 'custom';
+
+const PERIOD_PRESET_LABELS: Record<PeriodPreset, string> = {
+  all: 'Semua Periode',
+  today: 'Hari Ini',
+  '7d': '7 Hari Terakhir',
+  '1m': '1 Bulan Terakhir',
+  custom: 'Custom Tanggal',
+};
 
 function formatRupiah(value: string | number | null | undefined): string {
   const numeric = typeof value === 'number' ? value : Number(value ?? 0);
@@ -57,7 +86,9 @@ function formatRupiah(value: string | number | null | undefined): string {
 export const FinancePage: React.FC = () => {
   const { canWrite, isOwner } = useAuth();
   const [activeTab, setActiveTab] = useState<FinanceTab>('overview');
-  const [selectedMonth, setSelectedMonth] = useState('');
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all');
+  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>(undefined);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerTxType, setLedgerTxType] = useState<TransactionTypeValue | ''>('');
@@ -93,45 +124,87 @@ export const FinancePage: React.FC = () => {
   const [exportingCsv, setExportingCsv] = useState(false);
   const [printingReport, setPrintingReport] = useState(false);
 
+  const periodRange = useMemo(() => {
+    const today = new Date();
+    if (periodPreset === 'today') {
+      const formattedToday = format(today, 'yyyy-MM-dd');
+      return { startDate: formattedToday, endDate: formattedToday };
+    }
+    if (periodPreset === '7d') {
+      return {
+        startDate: format(subDays(today, 6), 'yyyy-MM-dd'),
+        endDate: format(today, 'yyyy-MM-dd'),
+      };
+    }
+    if (periodPreset === '1m') {
+      return {
+        startDate: format(subMonths(today, 1), 'yyyy-MM-dd'),
+        endDate: format(today, 'yyyy-MM-dd'),
+      };
+    }
+    if (periodPreset === 'custom' && customDateRange?.from) {
+      return {
+        startDate: format(customDateRange.from, 'yyyy-MM-dd'),
+        endDate: format(customDateRange.to ?? customDateRange.from, 'yyyy-MM-dd'),
+      };
+    }
+    return { startDate: undefined, endDate: undefined };
+  }, [periodPreset, customDateRange]);
+
+  const handlePeriodPresetChange = (nextPreset: PeriodPreset) => {
+    setPeriodPreset(nextPreset);
+    setLedgerPage(1);
+    setPaymentPage(1);
+    setRefundPage(1);
+    if (nextPreset === 'custom') {
+      setCalendarOpen(true);
+    }
+  };
+
   const summaryParams = useMemo(
     () =>
-      selectedMonth
+      periodRange.startDate && periodRange.endDate
         ? {
-            month: selectedMonth,
+            startDate: periodRange.startDate,
+            endDate: periodRange.endDate,
           }
         : {},
-    [selectedMonth],
+    [periodRange],
   );
   const ledgerParams = useMemo(
     () => ({
       search: ledgerSearch.trim() || undefined,
       txType: ledgerTxType || undefined,
       category: ledgerCategory || undefined,
-      month: selectedMonth || undefined,
+      startDate: periodRange.startDate,
+      endDate: periodRange.endDate,
       page: ledgerPage,
       limit: 20,
     }),
-    [ledgerSearch, ledgerTxType, ledgerCategory, selectedMonth, ledgerPage],
+    [ledgerSearch, ledgerTxType, ledgerCategory, periodRange, ledgerPage],
   );
   const paymentParams = useMemo(
     () => ({
       search: paymentSearch.trim() || undefined,
       method: paymentMethod || undefined,
       paymentKind: paymentKind || undefined,
-      month: selectedMonth || undefined,
+      startDate: periodRange.startDate,
+      endDate: periodRange.endDate,
       page: paymentPage,
       limit: 20,
     }),
-    [paymentSearch, paymentMethod, paymentKind, selectedMonth, paymentPage],
+    [paymentSearch, paymentMethod, paymentKind, periodRange, paymentPage],
   );
   const refundParams = useMemo(
     () => ({
       search: refundSearch.trim() || undefined,
       isEligible: refundEligibility || undefined,
+      startDate: periodRange.startDate,
+      endDate: periodRange.endDate,
       page: refundPage,
       limit: 20,
     }),
-    [refundSearch, refundEligibility, refundPage],
+    [refundSearch, refundEligibility, periodRange, refundPage],
   );
 
   const summaryQuery = useFinanceSummaryQuery(summaryParams);
@@ -149,7 +222,8 @@ export const FinancePage: React.FC = () => {
     try {
       await financeService.downloadCsv({
         exportType,
-        month: selectedMonth || undefined,
+        startDate: periodRange.startDate,
+        endDate: periodRange.endDate,
       });
       toast.success('File CSV berhasil diunduh.');
     } catch (err: unknown) {
@@ -163,16 +237,22 @@ export const FinancePage: React.FC = () => {
     setPrintingReport(true);
     try {
       const report = await financeService.getPrintReport({
-        month: selectedMonth || undefined,
+        startDate: periodRange.startDate,
+        endDate: periodRange.endDate,
       });
-      const printWindow = window.open('', '_blank', 'width=900,height=700');
-      if (printWindow) {
-        printWindow.document.write(
-          `<pre style="font-family:monospace;padding:24px;">${JSON.stringify(report, null, 2)}</pre>`,
-        );
-        printWindow.document.close();
-        printWindow.print();
+      const printWindow = window.open('', '_blank', 'width=960,height=760');
+      if (!printWindow) {
+        toast.error('Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan.');
+        return;
       }
+      const logoUrl = new URL(logoHaoxing, window.location.origin).href;
+      printWindow.document.open();
+      printWindow.document.write(buildPrintReportHtml(report, logoUrl));
+      printWindow.document.close();
+      window.setTimeout(() => {
+        printWindow.focus();
+        printWindow.print();
+      }, 250);
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, 'Gagal menyiapkan laporan cetak.'));
     } finally {
@@ -308,7 +388,7 @@ export const FinancePage: React.FC = () => {
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="size-8 rounded-lg"
+                      className="size-8 rounded-none"
                       onClick={() => {
                         setEditingLedger(tx);
                         setLedgerDialogOpen(true);
@@ -322,7 +402,7 @@ export const FinancePage: React.FC = () => {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="text-destructive hover:text-destructive size-8 rounded-lg"
+                      className="text-destructive hover:text-destructive size-8 rounded-none"
                       onClick={() =>
                         setDeleteTarget({
                           kind: 'ledger',
@@ -406,7 +486,7 @@ export const FinancePage: React.FC = () => {
               type="button"
               variant="outline"
               size="icon"
-              className="size-8 rounded-lg"
+              className="size-8 rounded-none"
               onClick={() => setDetailPaymentId(pay.paymentId)}
               title="Detail Tagihan"
               aria-label="Detail Tagihan"
@@ -418,7 +498,7 @@ export const FinancePage: React.FC = () => {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-destructive hover:text-destructive size-8 rounded-lg"
+                className="text-destructive hover:text-destructive size-8 rounded-none"
                 onClick={() =>
                   setDeleteTarget({
                     kind: 'payment',
@@ -507,7 +587,7 @@ export const FinancePage: React.FC = () => {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-lg px-2.5 text-xs"
+                  className="h-8 rounded-none px-2.5 text-xs"
                   disabled={mutations.updateRefund.isPending}
                   onClick={() =>
                     void mutations.updateRefund.mutateAsync({
@@ -538,52 +618,89 @@ export const FinancePage: React.FC = () => {
         stats={[
           {
             label: 'Total Pemasukan',
-            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.totalIncomeIdr),
+            value: formatRupiah(summary?.totals.totalIncomeIdr),
             tone: 'success',
+            isLoading: summaryQuery.isLoading,
           },
           {
             label: 'Total Pengeluaran',
-            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.totalExpenseIdr),
+            value: formatRupiah(summary?.totals.totalExpenseIdr),
             tone: 'danger',
+            isLoading: summaryQuery.isLoading,
           },
           {
             label: 'Arus Kas Bersih',
-            value: summaryQuery.isLoading ? '...' : formatRupiah(summary?.totals.netCashflowIdr),
+            value: formatRupiah(summary?.totals.netCashflowIdr),
             tone: netCashflowNumber >= 0 ? 'default' : 'danger',
+            isLoading: summaryQuery.isLoading,
           },
           {
             label: 'Pengajuan Refund',
-            value: summaryQuery.isLoading ? '...' : (summary?.refundStats.totalRequests ?? 0),
+            value: summary?.refundStats.totalRequests ?? 0,
+            isLoading: summaryQuery.isLoading,
           },
         ]}
         actions={
           <>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => {
-                setSelectedMonth(e.target.value);
-                setLedgerPage(1);
-                setPaymentPage(1);
-              }}
-              className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
-            />
-            {selectedMonth && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-lg px-3 text-xs"
-                onClick={() => setSelectedMonth('')}
-              >
-                Semua Periode
-              </Button>
+            <Select value={periodPreset} onValueChange={(value) => handlePeriodPresetChange(value as PeriodPreset)}>
+              <SelectTrigger className="w-[175px] rounded-none" aria-label="Filter periode">
+                <SelectValue placeholder="Pilih periode" />
+              </SelectTrigger>
+              <SelectContent className="rounded-none">
+                {(Object.entries(PERIOD_PRESET_LABELS) as [PeriodPreset, string][]).map(([presetKey, presetLabel]) => (
+                  <SelectItem key={presetKey} value={presetKey} className="rounded-none">
+                    {presetLabel}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {periodPreset === 'custom' && (
+              <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-start rounded-none px-3 text-left font-normal"
+                  >
+                    <CalendarIcon className="size-4" />
+                    {customDateRange?.from ? (
+                      customDateRange.to ? (
+                        <span>
+                          {format(customDateRange.from, 'dd MMM yyyy', { locale: indonesianLocale })} -{' '}
+                          {format(customDateRange.to, 'dd MMM yyyy', { locale: indonesianLocale })}
+                        </span>
+                      ) : (
+                        <span>{format(customDateRange.from, 'dd MMM yyyy', { locale: indonesianLocale })}</span>
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">Pilih rentang tanggal</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto rounded-none p-0" align="end">
+                  <Calendar
+                    mode="range"
+                    defaultMonth={customDateRange?.from}
+                    selected={customDateRange}
+                    onSelect={(range) => {
+                      setCustomDateRange(range);
+                      setLedgerPage(1);
+                      setPaymentPage(1);
+                      setRefundPage(1);
+                    }}
+                    numberOfMonths={2}
+                  />
+                </PopoverContent>
+              </Popover>
             )}
+
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 rounded-lg px-3"
+              className="h-9 rounded-none px-3"
               disabled={exportingCsv}
               onClick={() => void handleExportCsv(activeTab === 'payments' ? 'payments' : 'ledger')}
             >
@@ -593,7 +710,7 @@ export const FinancePage: React.FC = () => {
             <Button
               type="button"
               size="sm"
-              className="h-9 rounded-lg px-3.5"
+              className="h-9 rounded-none px-3.5"
               disabled={printingReport}
               onClick={() => void handlePrintReport()}
             >
@@ -604,7 +721,7 @@ export const FinancePage: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 rounded-lg px-3"
+              className="h-9 rounded-none px-3"
               onClick={() => {
                 void summaryQuery.refetch();
                 void ledgerQuery.refetch();
@@ -643,7 +760,7 @@ export const FinancePage: React.FC = () => {
             type="button"
             size="sm"
             variant={activeTab === tab.id ? 'default' : 'outline'}
-            className="h-9 rounded-lg px-3.5"
+            className="h-9 rounded-none px-3.5"
             onClick={() => setActiveTab(tab.id as FinanceTab)}
           >
             {tab.label}
@@ -653,7 +770,7 @@ export const FinancePage: React.FC = () => {
 
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Card className="gap-0 overflow-hidden rounded-xl py-0 shadow-none lg:col-span-2">
+          <Card className="gap-0 overflow-hidden rounded-none py-0 shadow-none lg:col-span-2">
             <Table>
               <TableHeader className="bg-muted/50">
                 <TableRow>
@@ -664,26 +781,48 @@ export const FinancePage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {summary?.breakdownByCategory.map((item) => (
-                  <TableRow key={item.category} className="hover:bg-muted/30">
-                    <TableCell className="px-4 py-3 font-medium">{LEDGER_CATEGORY_LABELS[item.category]}</TableCell>
-                    <TableCell className="px-4 py-3 text-right font-mono text-xs text-emerald-700 tabular-nums dark:text-emerald-400">
-                      {formatRupiah(item.incomeIdr)}
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-right font-mono text-xs text-rose-700 tabular-nums dark:text-rose-400">
-                      {formatRupiah(item.expenseIdr)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground px-4 py-3 text-center font-mono text-xs tabular-nums">
-                      {item.transactionCount}
+                {summaryQuery.isLoading ? (
+                  <TableSkeletonRows columns={4} rows={6} />
+                ) : summaryQuery.isError ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={4} className="px-4 py-10 text-center">
+                      <p className="text-muted-foreground mb-3 text-sm">
+                        {getErrorMessage(summaryQuery.error, 'Gagal memuat ringkasan keuangan.')}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="rounded-none"
+                        onClick={() => void summaryQuery.refetch()}
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Coba lagi
+                      </Button>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  summary?.breakdownByCategory.map((item) => (
+                    <TableRow key={item.category} className="hover:bg-muted/30">
+                      <TableCell className="px-4 py-3 font-medium">{LEDGER_CATEGORY_LABELS[item.category]}</TableCell>
+                      <TableCell className="px-4 py-3 text-right font-mono text-xs text-emerald-700 tabular-nums dark:text-emerald-400">
+                        {formatRupiah(item.incomeIdr)}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-right font-mono text-xs text-rose-700 tabular-nums dark:text-rose-400">
+                        {formatRupiah(item.expenseIdr)}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground px-4 py-3 text-center font-mono text-xs tabular-nums">
+                        {item.transactionCount}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </Card>
 
           <div className="space-y-4">
-            <Card className="rounded-xl shadow-none">
+            <Card className="rounded-none shadow-none">
               <CardHeader className="pb-2">
                 <CardTitle className="font-heading text-base font-medium">Metode Pembayaran Siswa</CardTitle>
               </CardHeader>
@@ -692,20 +831,29 @@ export const FinancePage: React.FC = () => {
                   const stat = summary?.payments.byMethod[method];
                   return (
                     <div key={method} className="flex items-center justify-between">
-                      <span className="text-muted-foreground">
-                        {PAYMENT_METHOD_LABELS[method]} ({stat?.count ?? 0}
-                        x)
-                      </span>
-                      <span className="text-foreground font-mono font-medium tabular-nums">
-                        {formatRupiah(stat?.amountIdr)}
-                      </span>
+                      {summaryQuery.isLoading ? (
+                        <>
+                          <Skeleton className="h-4 w-28 rounded-none" />
+                          <Skeleton className="h-4 w-24 rounded-none" />
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-muted-foreground">
+                            {PAYMENT_METHOD_LABELS[method]} ({stat?.count ?? 0}
+                            x)
+                          </span>
+                          <span className="text-foreground font-mono font-medium tabular-nums">
+                            {formatRupiah(stat?.amountIdr)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   );
                 })}
               </CardContent>
             </Card>
 
-            <Card className="rounded-xl shadow-none">
+            <Card className="rounded-none shadow-none">
               <CardHeader className="pb-2">
                 <CardTitle className="font-heading text-base font-medium">Jenis Pembayaran</CardTitle>
               </CardHeader>
@@ -714,13 +862,22 @@ export const FinancePage: React.FC = () => {
                   const stat = summary?.payments.byKind[kind];
                   return (
                     <div key={kind} className="flex items-center justify-between">
-                      <span className="text-muted-foreground">
-                        {PAYMENT_KIND_LABELS[kind]} ({stat?.count ?? 0}
-                        x)
-                      </span>
-                      <span className="text-foreground font-mono font-medium tabular-nums">
-                        {formatRupiah(stat?.amountIdr)}
-                      </span>
+                      {summaryQuery.isLoading ? (
+                        <>
+                          <Skeleton className="h-4 w-28 rounded-none" />
+                          <Skeleton className="h-4 w-24 rounded-none" />
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-muted-foreground">
+                            {PAYMENT_KIND_LABELS[kind]} ({stat?.count ?? 0}
+                            x)
+                          </span>
+                          <span className="text-foreground font-mono font-medium tabular-nums">
+                            {formatRupiah(stat?.amountIdr)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -752,42 +909,50 @@ export const FinancePage: React.FC = () => {
                     setLedgerPage(1);
                     setLedgerSearch(e.target.value);
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                  className="bg-background text-foreground h-9 rounded-none border px-3 text-sm"
                 />
-                <select
-                  value={ledgerTxType}
-                  onChange={(e) => {
+                <Select
+                  value={ledgerTxType || '__all__'}
+                  onValueChange={(value) => {
                     setLedgerPage(1);
-                    setLedgerTxType(e.target.value as TransactionTypeValue | '');
+                    setLedgerTxType(value === '__all__' ? '' : (value as TransactionTypeValue));
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  <option value="">Semua Tipe</option>
-                  <option value="masuk">Pemasukan</option>
-                  <option value="keluar">Pengeluaran</option>
-                </select>
-                <select
-                  value={ledgerCategory}
-                  onChange={(e) => {
+                  <SelectTrigger className="w-[150px] rounded-none">
+                    <SelectValue placeholder="Semua Tipe" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Tipe</SelectItem>
+                    <SelectItem value="masuk">Pemasukan</SelectItem>
+                    <SelectItem value="keluar">Pengeluaran</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={ledgerCategory || '__all__'}
+                  onValueChange={(value) => {
                     setLedgerPage(1);
-                    setLedgerCategory(e.target.value as LedgerCategoryType | '');
+                    setLedgerCategory(value === '__all__' ? '' : (value as LedgerCategoryType));
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  <option value="">Semua Kategori</option>
-                  {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-[180px] rounded-none">
+                    <SelectValue placeholder="Semua Kategori" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Kategori</SelectItem>
+                    {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {canWrite && (
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9 rounded-lg px-4"
+                  className="h-9 rounded-none px-4"
                   onClick={() => {
                     setEditingLedger(null);
                     setLedgerDialogOpen(true);
@@ -838,45 +1003,53 @@ export const FinancePage: React.FC = () => {
                     setPaymentPage(1);
                     setPaymentSearch(e.target.value);
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                  className="bg-background text-foreground h-9 rounded-none border px-3 text-sm"
                 />
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => {
+                <Select
+                  value={paymentMethod || '__all__'}
+                  onValueChange={(value) => {
                     setPaymentPage(1);
-                    setPaymentMethod(e.target.value as PaymentMethodType | '');
+                    setPaymentMethod(value === '__all__' ? '' : (value as PaymentMethodType));
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  <option value="">Semua Metode</option>
-                  {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={paymentKind}
-                  onChange={(e) => {
+                  <SelectTrigger className="w-[160px] rounded-none">
+                    <SelectValue placeholder="Semua Metode" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Metode</SelectItem>
+                    {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={paymentKind || '__all__'}
+                  onValueChange={(value) => {
                     setPaymentPage(1);
-                    setPaymentKind(e.target.value as PaymentKindType | '');
+                    setPaymentKind(value === '__all__' ? '' : (value as PaymentKindType));
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  <option value="">Semua Jenis</option>
-                  {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-[160px] rounded-none">
+                    <SelectValue placeholder="Semua Jenis" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Jenis</SelectItem>
+                    {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {canWrite && (
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9 rounded-lg px-4"
+                  className="h-9 rounded-none px-4"
                   onClick={() => setPaymentDialogOpen(true)}
                 >
                   <Plus className="size-4" />
@@ -924,27 +1097,31 @@ export const FinancePage: React.FC = () => {
                     setRefundPage(1);
                     setRefundSearch(e.target.value);
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                  className="bg-background text-foreground h-9 rounded-none border px-3 text-sm"
                 />
-                <select
-                  value={refundEligibility}
-                  onChange={(e) => {
+                <Select
+                  value={refundEligibility || '__all__'}
+                  onValueChange={(value) => {
                     setRefundPage(1);
-                    setRefundEligibility(e.target.value as '' | 'true' | 'false');
+                    setRefundEligibility(value === '__all__' ? '' : (value as 'true' | 'false'));
                   }}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 >
-                  <option value="">Semua Status Kelayakan</option>
-                  <option value="true">Layak Dipertimbangkan</option>
-                  <option value="false">Tidak Layak Refund</option>
-                </select>
+                  <SelectTrigger className="w-[210px] rounded-none">
+                    <SelectValue placeholder="Semua Status Kelayakan" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Status Kelayakan</SelectItem>
+                    <SelectItem value="true">Layak Dipertimbangkan</SelectItem>
+                    <SelectItem value="false">Tidak Layak Refund</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {canWrite && (
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9 rounded-lg px-4"
+                  className="h-9 rounded-none px-4"
                   onClick={() => setRefundDialogOpen(true)}
                 >
                   <Plus className="size-4" />

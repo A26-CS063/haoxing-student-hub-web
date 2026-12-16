@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   AtSign,
@@ -11,6 +12,7 @@ import {
   MessageCircle,
   Phone,
   Quote,
+  Search,
   Star,
   Users,
   type LucideIcon,
@@ -26,6 +28,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -36,7 +39,7 @@ import { safeImageUrl, toInstagramLink, toWaLink } from '@/lib/cms/links';
 import { cn } from '@/lib/utils';
 import { publicService } from '@/services/public/publicService';
 import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat, CmsTestimonialItem } from '@/types/cms.types';
-import type { PublicClassItem } from '@/types/public.types';
+import type { PublicClassItem, PublicProgramItem } from '@/types/public.types';
 import { LayerStackIllustration } from '@/components/landing/LayerStackIlustration';
 
 const EXTERNAL_LINK = {
@@ -283,10 +286,80 @@ function SectionHeading({ tag, title, description, action }: SectionHeadingProps
 /* Halaman utama                                                       */
 /* ------------------------------------------------------------------ */
 
+function formatRupiah(value: string | number | null | undefined): string {
+  const numericValue = typeof value === 'number' ? value : Number(value ?? 0);
+  if (!Number.isFinite(numericValue)) return 'Rp 0';
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(numericValue);
+}
+
+function buildProgramFeatures(program: PublicProgramItem): string[] {
+  const features: string[] = [];
+  if (program.availableModes) {
+    features.push(`Mode belajar: ${program.availableModes}`);
+  }
+  if (program.defaultQuota > 0) {
+    features.push(`Kuota maksimal ${program.defaultQuota} siswa per kelas`);
+  }
+  if (program.requiresPretest) {
+    features.push('Wajib pre-test penempatan level');
+  } else {
+    features.push('Tanpa pre-test');
+  }
+  if (program.requiredHskCert) {
+    features.push(`Syarat sertifikat: ${program.requiredHskCert}`);
+  }
+  if (program.packageComponents) {
+    features.push(program.packageComponents);
+  }
+  return features;
+}
+
 export default function LandingPage() {
   const { content } = useCms();
   const { session } = useAuth();
-  const { hero, programs, tutors, contact } = content;
+  const { hero, tutors, contact } = content;
+
+  const [selectedProgramType, setSelectedProgramType] = useState<string>('all');
+  const [programSearch, setProgramSearch] = useState('');
+  const [showAllPrograms, setShowAllPrograms] = useState(false);
+
+  const publicProgramsQuery = useQuery({
+    queryKey: ['public', 'programs'],
+    queryFn: () => publicService.getPrograms({ isActive: 'true' }),
+  });
+
+  const publicPrograms = useMemo(() => publicProgramsQuery.data ?? [], [publicProgramsQuery.data]);
+
+  const programTypes = useMemo(() => {
+    const types = new Set<string>();
+    for (const program of publicPrograms) {
+      if (program.programType) {
+        types.add(program.programType);
+      }
+    }
+    return Array.from(types);
+  }, [publicPrograms]);
+
+  const filteredPrograms = useMemo(() => {
+    const keyword = programSearch.trim().toLowerCase();
+    return publicPrograms.filter((program) => {
+      if (selectedProgramType !== 'all' && program.programType !== selectedProgramType) {
+        return false;
+      }
+      if (!keyword) return true;
+      return (
+        program.programName.toLowerCase().includes(keyword) ||
+        program.levelCode.toLowerCase().includes(keyword) ||
+        program.programType.toLowerCase().includes(keyword)
+      );
+    });
+  }, [publicPrograms, selectedProgramType, programSearch]);
+
+  const displayedPrograms = showAllPrograms ? filteredPrograms : filteredPrograms.slice(0, 6);
 
   const [publicClasses, setPublicClasses] = useState<PublicClassItem[]>([]);
   const [loadingClasses, setLoadingClasses] = useState<boolean>(true);
@@ -521,79 +594,178 @@ export default function LandingPage() {
           )}
         </Band>
 
-        {programs.length > 0 && (
+        {(publicProgramsQuery.isLoading || publicPrograms.length > 0 || publicProgramsQuery.isError) && (
           <Band id="program">
-            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
+            <div className={cn(SECTION_PAD, 'pb-10 md:pb-12')}>
               <SectionHeading
                 tag="Program"
                 title="Pilih kelas sesuai tujuanmu"
                 description="Dari percakapan sehari-hari sampai persiapan HSK, semua disusun bertahap."
               />
+
+              {publicPrograms.length > 0 && (
+                <div className="mt-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={selectedProgramType === 'all' ? 'default' : 'outline'}
+                      className="rounded-none capitalize"
+                      onClick={() => {
+                        setSelectedProgramType('all');
+                        setShowAllPrograms(false);
+                      }}
+                    >
+                      Semua ({publicPrograms.length})
+                    </Button>
+                    {programTypes.map((programType) => (
+                      <Button
+                        key={programType}
+                        type="button"
+                        size="sm"
+                        variant={selectedProgramType === programType ? 'default' : 'outline'}
+                        className="rounded-none capitalize"
+                        onClick={() => {
+                          setSelectedProgramType(programType);
+                          setShowAllPrograms(false);
+                        }}
+                      >
+                        {programType}
+                      </Button>
+                    ))}
+                  </div>
+
+                  {publicPrograms.length > 6 && (
+                    <div className="relative w-full sm:w-64">
+                      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                      <Input
+                        type="text"
+                        value={programSearch}
+                        onChange={(event) => {
+                          setProgramSearch(event.target.value);
+                          setShowAllPrograms(false);
+                        }}
+                        placeholder="Cari program atau level..."
+                        className="rounded-none pl-9"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="overflow-hidden border-t">
-              <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
-                {programs.map((p, idx) => {
-                  const programImage = safeImageUrl(p.imageUrl);
-
-                  const link = toWaLink(
-                    contact.whatsapp ?? '',
-                    p.name ? `Halo, saya ingin bertanya tentang program ${p.name}.` : '',
-                  );
-                  return (
-                    <Card key={p.id || `prog-${idx}`} className={cn(CELL, 'gap-0 py-0')}>
-                      {programImage && (
-                        <img src={programImage} alt={p.name} className="h-44 w-full border-b object-cover" />
-                      )}
-
-                      <CardHeader className="gap-3 px-8 pt-8">
-                        {p.tag && (
-                          <Badge variant="outline" className="w-fit font-mono text-xs font-normal">
-                            {p.tag}
-                          </Badge>
-                        )}
-                        <CardTitle className="font-heading text-2xl font-medium tracking-tight">{p.name}</CardTitle>
-                        {p.description && (
-                          <CardDescription className="text-sm leading-relaxed">{p.description}</CardDescription>
-                        )}
-                      </CardHeader>
-
-                      {p.priceLabel && (
-                        <CardContent className="px-8 pt-6">
-                          <p className="font-heading text-3xl font-medium tracking-tighter">{p.priceLabel}</p>
-                          {p.priceNote && <p className="text-muted-foreground mt-1 text-xs">{p.priceNote}</p>}
-                        </CardContent>
-                      )}
-
-                      {p.features.length > 0 && (
-                        <CardContent className="flex-1 px-8 pt-6">
-                          <Separator className="mb-5" />
-                          <ul className="flex flex-col gap-3 text-sm">
-                            {p.features.map((f, i) => (
-                              <li key={`${f}-${i}`} className="flex items-start gap-2.5">
-                                <CheckCircle2 className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                                <span className="text-muted-foreground">{f}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </CardContent>
-                      )}
-
-                      <CardFooter className="px-8 pt-8 pb-8">
-                        {link && (
-                          <Button asChild variant="outline" className={cn(BTN, 'w-full')}>
-                            <a href={link} {...EXTERNAL_LINK}>
-                              Cek jadwal & daftar
-                              <ArrowRight className="ml-1 size-4" />
-                            </a>
-                          </Button>
-                        )}
-                      </CardFooter>
-                    </Card>
-                  );
-                })}
+            {publicProgramsQuery.isError ? (
+              <div className={cn(SECTION_PAD, 'pt-0')}>
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    Gagal memuat daftar program dari server. Silakan muat ulang halaman.
+                  </AlertDescription>
+                </Alert>
               </div>
-            </div>
+            ) : publicProgramsQuery.isLoading ? (
+              <div className="overflow-hidden border-t">
+                <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
+                  {Array.from({ length: 3 }).map((_, index) => (
+                    <Card key={`prog-skel-${index}`} className={cn(CELL, 'gap-4 p-8')}>
+                      <Skeleton className="h-5 w-24 rounded-none" />
+                      <Skeleton className="h-8 w-3/4 rounded-none" />
+                      <Skeleton className="h-9 w-1/2 rounded-none" />
+                      <Separator />
+                      <Skeleton className="h-4 w-full rounded-none" />
+                      <Skeleton className="h-4 w-5/6 rounded-none" />
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            ) : filteredPrograms.length === 0 ? (
+              <div className={cn(SECTION_PAD, 'border-t pt-12 text-center')}>
+                <p className="text-muted-foreground text-sm">Tidak ada program yang cocok dengan pencarian.</p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-hidden border-t">
+                  <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
+                    {displayedPrograms.map((program) => {
+                      const features = buildProgramFeatures(program);
+                      const link = toWaLink(
+                        contact.whatsapp ?? '',
+                        `Halo, saya ingin bertanya tentang program ${program.programName} (${program.levelCode}).`,
+                      );
+                      return (
+                        <Card key={program.programId} className={cn(CELL, 'gap-0 py-0')}>
+                          <CardHeader className="gap-3 px-8 pt-8">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="outline" className="w-fit font-mono text-xs font-normal capitalize">
+                                {program.programType}
+                              </Badge>
+                              <Badge variant="secondary" className="w-fit font-mono text-xs font-normal">
+                                {program.levelCode}
+                              </Badge>
+                            </div>
+                            <CardTitle className="font-heading text-2xl font-medium tracking-tight">
+                              {program.programName}
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                              {program.sessionCount} sesi kelas • Mode {program.availableModes}
+                            </CardDescription>
+                          </CardHeader>
+
+                          <CardContent className="px-8 pt-6">
+                            <p className="font-heading text-3xl font-medium tracking-tighter">
+                              {formatRupiah(program.priceIdr)}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-xs">
+                              {program.sessionCount} pertemuan / program
+                            </p>
+                          </CardContent>
+
+                          {features.length > 0 && (
+                            <CardContent className="flex-1 px-8 pt-6">
+                              <Separator className="mb-5" />
+                              <ul className="flex flex-col gap-3 text-sm">
+                                {features.map((featureText, featureIndex) => (
+                                  <li
+                                    key={`${program.programId}-feat-${featureIndex}`}
+                                    className="flex items-start gap-2.5"
+                                  >
+                                    <CheckCircle2 className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                    <span className="text-muted-foreground">{featureText}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </CardContent>
+                          )}
+
+                          <CardFooter className="px-8 pt-8 pb-8">
+                            {link && (
+                              <Button asChild variant="outline" className={cn(BTN, 'w-full')}>
+                                <a href={link} {...EXTERNAL_LINK}>
+                                  Cek jadwal & daftar
+                                  <ArrowRight className="ml-1 size-4" />
+                                </a>
+                              </Button>
+                            )}
+                          </CardFooter>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {filteredPrograms.length > 6 && (
+                  <div className="flex justify-center border-t py-6">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={BTN}
+                      onClick={() => setShowAllPrograms((prev) => !prev)}
+                    >
+                      {showAllPrograms ? 'Tampilkan lebih sedikit' : `Lihat semua program (${filteredPrograms.length})`}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </Band>
         )}
 

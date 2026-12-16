@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 
 import { StatusBadge, type StatusTone } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { studentFormSchema, type StudentFormValues } from '@/schemas/student.schema';
@@ -47,6 +48,7 @@ export function StudentFormDialog({
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
@@ -138,17 +140,24 @@ export function StudentFormDialog({
 
               <Field data-invalid={Boolean(errors.status)}>
                 <FieldLabel htmlFor="st-status">Status</FieldLabel>
-                <select
-                  id="st-status"
-                  {...register('status')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  {STUDENT_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {STUDENT_STATUS_LABEL[st]}
-                    </option>
-                  ))}
-                </select>
+                <Controller
+                  control={control}
+                  name="status"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="st-status" className="w-full" aria-invalid={Boolean(errors.status)}>
+                        <SelectValue placeholder="Pilih status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STUDENT_STATUSES.map((statusOption) => (
+                          <SelectItem key={statusOption} value={statusOption}>
+                            {STUDENT_STATUS_LABEL[statusOption]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.status]} />
               </Field>
 

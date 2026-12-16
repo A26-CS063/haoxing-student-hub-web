@@ -7,6 +7,7 @@ import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { ReviewFormDialog } from '@/components/reviews/ReviewFormDialog';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { useReviewMutations, useReviewsListQuery } from '@/hooks/queries/useReviewsQueries';
 import { getErrorMessage } from '@/lib/api/apiError';
@@ -155,25 +156,31 @@ export const ReviewsPage: React.FC = () => {
         header: 'Sentimen',
         skeletonWidthClass: 'w-28',
         render: (row) => (
-          <select
+          <Select
             disabled={!canWrite || updateReview.isPending}
-            value={row.sentimentLabel ?? ''}
-            onChange={(e) => {
-              const val = e.target.value as '' | ReviewSentimentType;
-              void handleQuickSentiment(row, val === '' ? null : val);
+            value={row.sentimentLabel ?? '__none__'}
+            onValueChange={(value) => {
+              void handleQuickSentiment(row, value === '__none__' ? null : (value as ReviewSentimentType));
             }}
-            className={`h-8 rounded-full border px-2.5 font-mono text-[11px] ${
-              row.sentimentLabel === 'positif'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300'
-                : row.sentimentLabel === 'negatif'
-                  ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300'
-                  : 'border-border bg-muted/60 text-muted-foreground'
-            }`}
           >
-            <option value="">Belum Berlabel</option>
-            <option value="positif">Positif</option>
-            <option value="negatif">Negatif</option>
-          </select>
+            <SelectTrigger
+              size="sm"
+              className={`h-8 w-[140px] rounded-full px-2.5 font-mono text-[11px] ${
+                row.sentimentLabel === 'positif'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : row.sentimentLabel === 'negatif'
+                    ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300'
+                    : 'border-border bg-muted/60 text-muted-foreground'
+              }`}
+            >
+              <SelectValue placeholder="Belum Berlabel" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Belum Berlabel</SelectItem>
+              <SelectItem value="positif">Positif</SelectItem>
+              <SelectItem value="negatif">Negatif</SelectItem>
+            </SelectContent>
+          </Select>
         ),
       },
       ...(canWrite
@@ -310,33 +317,41 @@ export const ReviewsPage: React.FC = () => {
                 placeholder="Filter ID Siswa..."
                 className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
               />
-              <select
-                value={ratingFilter}
-                onChange={(e) => {
+              <Select
+                value={ratingFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setRatingFilter(e.target.value);
+                  setRatingFilter(value === '__all__' ? '' : value);
                 }}
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
               >
-                <option value="">Semua Rating</option>
-                {[5, 4, 3, 2, 1].map((r) => (
-                  <option key={r} value={String(r)}>
-                    {r} Bintang
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sentimentFilter}
-                onChange={(e) => {
+                <SelectTrigger className="w-[150px] rounded-lg">
+                  <SelectValue placeholder="Semua Rating" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Semua Rating</SelectItem>
+                  {[5, 4, 3, 2, 1].map((ratingOption) => (
+                    <SelectItem key={ratingOption} value={String(ratingOption)}>
+                      {ratingOption} Bintang
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={sentimentFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setSentimentFilter(e.target.value as '' | ReviewSentimentType);
+                  setSentimentFilter(value === '__all__' ? '' : (value as ReviewSentimentType));
                 }}
-                className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
               >
-                <option value="">Semua Sentimen</option>
-                <option value="positif">Positif</option>
-                <option value="negatif">Negatif</option>
-              </select>
+                <SelectTrigger className="w-[160px] rounded-lg">
+                  <SelectValue placeholder="Semua Sentimen" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Semua Sentimen</SelectItem>
+                  <SelectItem value="positif">Positif</SelectItem>
+                  <SelectItem value="negatif">Negatif</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {(search || studentIdFilter || ratingFilter || sentimentFilter) && (

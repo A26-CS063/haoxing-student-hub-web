@@ -7,6 +7,7 @@ import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { PeriodFormDialog, ProgramFormDialog, TeacherFormDialog } from '@/components/programs/ProgramDialogs';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import {
   usePeriodsListQuery,
@@ -510,24 +511,34 @@ export const ProgramsPage: React.FC = () => {
                   placeholder="Tipe program (cth: reguler)"
                   className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
                 />
-                <select
-                  value={isActiveFilter}
-                  onChange={(e) => setIsActiveFilter(e.target.value as '' | 'true' | 'false')}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                <Select
+                  value={isActiveFilter || '__all__'}
+                  onValueChange={(value) => setIsActiveFilter(value === '__all__' ? '' : (value as 'true' | 'false'))}
                 >
-                  <option value="">Semua Status</option>
-                  <option value="true">Aktif</option>
-                  <option value="false">Nonaktif</option>
-                </select>
-                <select
-                  value={requiresPretestFilter}
-                  onChange={(e) => setRequiresPretestFilter(e.target.value as '' | 'true' | 'false')}
-                  className="bg-background text-foreground h-9 rounded-lg border px-3 text-sm"
+                  <SelectTrigger className="w-[150px] rounded-lg">
+                    <SelectValue placeholder="Semua Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Status</SelectItem>
+                    <SelectItem value="true">Aktif</SelectItem>
+                    <SelectItem value="false">Nonaktif</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={requiresPretestFilter || '__all__'}
+                  onValueChange={(value) =>
+                    setRequiresPretestFilter(value === '__all__' ? '' : (value as 'true' | 'false'))
+                  }
                 >
-                  <option value="">Semua Pre-test</option>
-                  <option value="true">Wajib Pre-test</option>
-                  <option value="false">Tanpa Pre-test</option>
-                </select>
+                  <SelectTrigger className="w-[170px] rounded-lg">
+                    <SelectValue placeholder="Semua Pre-test" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Pre-test</SelectItem>
+                    <SelectItem value="true">Wajib Pre-test</SelectItem>
+                    <SelectItem value="false">Tanpa Pre-test</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex flex-wrap gap-2">

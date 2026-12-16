@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -61,6 +62,7 @@ export function LedgerFormDialog({
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
@@ -109,30 +111,44 @@ export function LedgerFormDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={Boolean(errors.txType)}>
                 <FieldLabel htmlFor="led-type">Tipe Transaksi *</FieldLabel>
-                <select
-                  id="led-type"
-                  {...register('txType')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  <option value="masuk">Pemasukan</option>
-                  <option value="keluar">Pengeluaran</option>
-                </select>
+                <Controller
+                  control={control}
+                  name="txType"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="led-type" className="w-full" aria-invalid={Boolean(errors.txType)}>
+                        <SelectValue placeholder="Pilih tipe" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="masuk">Pemasukan</SelectItem>
+                        <SelectItem value="keluar">Pengeluaran</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.txType]} />
               </Field>
 
               <Field data-invalid={Boolean(errors.category)}>
                 <FieldLabel htmlFor="led-cat">Kategori *</FieldLabel>
-                <select
-                  id="led-cat"
-                  {...register('category')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                <Controller
+                  control={control}
+                  name="category"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="led-cat" className="w-full" aria-invalid={Boolean(errors.category)}>
+                        <SelectValue placeholder="Pilih kategori" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(LEDGER_CATEGORY_LABELS).map(([key, label]) => (
+                          <SelectItem key={key} value={key}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.category]} />
               </Field>
 
@@ -186,6 +202,7 @@ interface PaymentFormDialogProps {
 export function PaymentFormDialog({ open, onOpenChange, isSubmitting, onSubmitValues }: PaymentFormDialogProps) {
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
@@ -254,33 +271,47 @@ export function PaymentFormDialog({ open, onOpenChange, isSubmitting, onSubmitVa
 
               <Field data-invalid={Boolean(errors.method)}>
                 <FieldLabel htmlFor="pay-method">Metode *</FieldLabel>
-                <select
-                  id="pay-method"
-                  {...register('method')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                <Controller
+                  control={control}
+                  name="method"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="pay-method" className="w-full" aria-invalid={Boolean(errors.method)}>
+                        <SelectValue placeholder="Pilih metode" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
+                          <SelectItem key={key} value={key}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.method]} />
               </Field>
 
               <Field data-invalid={Boolean(errors.paymentKind)}>
                 <FieldLabel htmlFor="pay-kind">Jenis Pembayaran *</FieldLabel>
-                <select
-                  id="pay-kind"
-                  {...register('paymentKind')}
-                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                >
-                  {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                <Controller
+                  control={control}
+                  name="paymentKind"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="pay-kind" className="w-full" aria-invalid={Boolean(errors.paymentKind)}>
+                        <SelectValue placeholder="Pilih jenis pembayaran" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(PAYMENT_KIND_LABELS).map(([key, label]) => (
+                          <SelectItem key={key} value={key}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError errors={[errors.paymentKind]} />
               </Field>
             </div>

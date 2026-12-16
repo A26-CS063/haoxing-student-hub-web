@@ -4,7 +4,6 @@ import {
   CalendarCheck,
   CalendarRange,
   ClipboardCheck,
-  Gauge,
   Globe,
   GraduationCap,
   LayoutDashboard,
@@ -21,7 +20,6 @@ import CmsPage from '@/pages/AdminCmsPage';
 import DashboardPage from '@/pages/DashboardPage';
 import EnrollmentsPage from '@/pages/EnrollmentsPage';
 import FinancePage from '@/pages/FinancePage';
-import LevelRecommendationPage from '@/pages/LevelRecommendationPage';
 import ProgramsPage from '@/pages/ProgramsPage';
 import ReviewsPage from '@/pages/ReviewsPage';
 import StudentsPage from '@/pages/StudentsPage';
@@ -127,14 +125,6 @@ export const APP_ROUTES: AppRoute[] = [
     icon: MessageCircleCode,
     roles: ['admin', 'owner'],
     component: AiAssistantPage,
-  },
-  {
-    path: '/portal/rekomendasi-level',
-    label: 'Rekomendasi level',
-    group: 'AI',
-    icon: Gauge,
-    roles: ['admin'],
-    component: LevelRecommendationPage,
   },
   {
     path: '/portal/cms',

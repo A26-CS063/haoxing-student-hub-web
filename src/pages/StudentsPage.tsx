@@ -8,6 +8,7 @@ import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge, type StatusTone } from '@/components/portal/StatusBadge';
 import { StudentDetailDialog, StudentFormDialog } from '@/components/students/StudentDialogs';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import {
   useCreateStudentMutation,
@@ -327,21 +328,25 @@ export const StudentsPage: React.FC = () => {
                 />
               </div>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => {
+              <Select
+                value={statusFilter || '__all__'}
+                onValueChange={(value) => {
                   setPage(1);
-                  setStatusFilter(e.target.value as StudentStatus | '');
+                  setStatusFilter(value === '__all__' ? '' : (value as StudentStatus));
                 }}
-                className="bg-background h-9 rounded-lg border px-3 text-sm"
               >
-                <option value="">Semua Status</option>
-                {STUDENT_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {STUDENT_STATUS_LABEL[st]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-[160px] rounded-lg">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Semua Status</SelectItem>
+                  {STUDENT_STATUSES.map((statusOption) => (
+                    <SelectItem key={statusOption} value={statusOption}>
+                      {STUDENT_STATUS_LABEL[statusOption]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               <label className="bg-background text-muted-foreground inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs">
                 <input

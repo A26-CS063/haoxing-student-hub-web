@@ -8,13 +8,16 @@ import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
+import { useClassesListQuery } from '@/hooks/queries/useClassesQueries';
 import {
   useCheckEnrollmentConflictMutation,
   useCreateEnrollmentMutation,
   useDeleteEnrollmentMutation,
   useEnrollmentsListQuery,
 } from '@/hooks/queries/useEnrollmentsQueries';
+import { useStudentsListQuery } from '@/hooks/queries/useStudentsQueries';
 import { getErrorMessage } from '@/lib/api/apiError';
 import type { EnrollmentFormValues } from '@/schemas/enrollment.schema';
 import type { EnrollmentCheckResult, EnrollmentRecord } from '@/types/enrollment.types';
@@ -46,6 +49,8 @@ export const EnrollmentsPage: React.FC = () => {
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } = useEnrollmentsListQuery(queryParams);
+  const studentsListQuery = useStudentsListQuery({ page: 1, pageSize: 100 });
+  const classesListQuery = useClassesListQuery({ page: 1, limit: 100 });
   const checkConflictMutation = useCheckEnrollmentConflictMutation();
   const createMutation = useCreateEnrollmentMutation();
   const deleteMutation = useDeleteEnrollmentMutation();
@@ -219,34 +224,63 @@ export const EnrollmentsPage: React.FC = () => {
         }
       />
 
-      <form
-        onSubmit={(e) => void handleQuickCheck(e)}
-        className="bg-card flex flex-col gap-3 border p-4 lg:flex-row lg:items-center"
-      >
-        <div className="text-muted-foreground flex items-center gap-2 font-mono text-xs">
-          <ShieldCheck className="text-primary size-4" />
-          Cek Konflik Cepat:
+      <form onSubmit={(e) => void handleQuickCheck(e)} className="bg-card flex flex-col gap-3 border p-4">
+        <div className="flex flex-col gap-1">
+          <div className="text-foreground flex items-center gap-2 font-mono text-xs font-medium">
+            <ShieldCheck className="text-primary size-4" />
+            Cek Konflik Cepat
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Pilih siswa dan jadwal kelas untuk mengecek bentrok jam belajar serta sisa kuota sebelum mendaftarkan.
+          </p>
         </div>
-        <div className="flex flex-1 flex-wrap gap-2.5">
-          <input
-            type="text"
-            value={checkStudentId}
-            onChange={(e) => setCheckStudentId(e.target.value)}
-            placeholder="ID Siswa (cth: HX-26101)"
-            className="bg-background h-9 rounded-lg border px-3 text-sm"
-          />
-          <input
-            type="text"
-            value={checkClassId}
-            onChange={(e) => setCheckClassId(e.target.value)}
-            placeholder="ID Kelas (cth: CLS-202604-01)"
-            className="bg-background h-9 rounded-lg border px-3 text-sm"
-          />
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          <Select
+            value={checkStudentId || '__empty__'}
+            onValueChange={(value) => setCheckStudentId(value === '__empty__' ? '' : value)}
+          >
+            <SelectTrigger className="w-full rounded-none sm:w-[260px]" aria-label="Pilih siswa untuk cek konflik">
+              <SelectValue placeholder={studentsListQuery.isLoading ? 'Memuat daftar siswa...' : 'Pilih siswa...'} />
+            </SelectTrigger>
+            <SelectContent className="rounded-none">
+              <SelectItem value="__empty__" disabled>
+                Pilih siswa...
+              </SelectItem>
+              {(studentsListQuery.data?.items ?? []).map((student) => (
+                <SelectItem key={student.studentId} value={student.studentId} className="rounded-none">
+                  {student.fullName} ({student.studentCode || student.studentId})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={checkClassId || '__empty__'}
+            onValueChange={(value) => setCheckClassId(value === '__empty__' ? '' : value)}
+          >
+            <SelectTrigger className="w-full rounded-none sm:w-[320px]" aria-label="Pilih kelas untuk cek konflik">
+              <SelectValue
+                placeholder={classesListQuery.isLoading ? 'Memuat daftar kelas...' : 'Pilih jadwal kelas...'}
+              />
+            </SelectTrigger>
+            <SelectContent className="rounded-none">
+              <SelectItem value="__empty__" disabled>
+                Pilih jadwal kelas...
+              </SelectItem>
+              {(classesListQuery.data?.classes ?? []).map((classItem) => (
+                <SelectItem key={classItem.classId} value={classItem.classId} className="rounded-none">
+                  {classItem.program.programName} — {classItem.groupName} ({classItem.startTime}–{classItem.endTime} •
+                  sisa {classItem.remainingQuota})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Button
             type="submit"
             variant="outline"
             size="sm"
-            className="h-9 rounded-lg px-3.5"
+            className="h-9 rounded-none px-4"
             disabled={checkConflictMutation.isPending || !checkStudentId.trim() || !checkClassId.trim()}
           >
             {checkConflictMutation.isPending ? 'Mengecek...' : 'Cek Bentrok'}
@@ -255,7 +289,7 @@ export const EnrollmentsPage: React.FC = () => {
       </form>
 
       {conflictResult && (
-        <div className="bg-muted/40 space-y-2 rounded-xl border p-4 text-sm">
+        <div className="bg-muted/40 space-y-2 border p-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-foreground font-medium">
               Status Kelayakan ({conflictResult.studentId} → {conflictResult.classId})

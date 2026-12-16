@@ -24,7 +24,7 @@ export const TRANSACTION_TYPE_LABELS: Record<TransactionTypeValue, string> = {
 
 export const LEDGER_CATEGORY_LABELS: Record<LedgerCategoryType, string> = {
   pembayaran_siswa: 'Pembayaran Siswa',
-  sewa_studio: 'Sewa Studio',
+  sewa_studio: 'Sewa Tempat / Kelas',
   internet_listrik: 'Internet & Listrik',
   iklan: 'Iklan & Promosi',
   gaji_pengajar: 'Gaji Pengajar',

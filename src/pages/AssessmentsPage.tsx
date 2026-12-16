@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 
-import { RubricAssessmentForm } from '@/components/assessments/RubricAssessmentForm';
+import { LevelRecommendation } from '@/components/ai/LevelRecommendation';
 import { ConfirmDeleteDialog } from '@/components/portal/ConfirmDeleteDialog';
 import { DataTable, type DataTableColumn } from '@/components/portal/DataTable';
 import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { useAssessmentMutations, useAssessmentsListQuery } from '@/hooks/queries/useAssessmentsQueries';
 import { getErrorMessage } from '@/lib/api/apiError';
@@ -272,30 +273,38 @@ export const AssessmentsPage: React.FC = () => {
                     placeholder="Cari nama siswa, kode, level..."
                     className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
                   />
-                  <select
-                    value={assessmentType}
-                    onChange={(e) => {
+                  <Select
+                    value={assessmentType || '__all__'}
+                    onValueChange={(value) => {
                       setPage(1);
-                      setAssessmentType(e.target.value as AssessmentTypeValue | '');
+                      setAssessmentType(value === '__all__' ? '' : (value as AssessmentTypeValue));
                     }}
-                    className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
                   >
-                    <option value="">Semua Jenis</option>
-                    <option value="pretest_wawancara">Pre-test Wawancara</option>
-                    <option value="nilai_akhir_kelas">Nilai Akhir Kelas</option>
-                  </select>
-                  <select
-                    value={isValidated}
-                    onChange={(e) => {
+                    <SelectTrigger className="w-full rounded-lg">
+                      <SelectValue placeholder="Semua Jenis" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Semua Jenis</SelectItem>
+                      <SelectItem value="pretest_wawancara">Pre-test Wawancara</SelectItem>
+                      <SelectItem value="nilai_akhir_kelas">Nilai Akhir Kelas</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={isValidated || '__all__'}
+                    onValueChange={(value) => {
                       setPage(1);
-                      setIsValidated(e.target.value as 'true' | 'false' | '');
+                      setIsValidated(value === '__all__' ? '' : (value as 'true' | 'false'));
                     }}
-                    className="bg-background h-9 w-full rounded-lg border px-3 text-sm"
                   >
-                    <option value="">Semua Status Validasi</option>
-                    <option value="true">Tervalidasi</option>
-                    <option value="false">Belum Validasi</option>
-                  </select>
+                    <SelectTrigger className="w-full rounded-lg">
+                      <SelectValue placeholder="Semua Status Validasi" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Semua Status Validasi</SelectItem>
+                      <SelectItem value="true">Tervalidasi</SelectItem>
+                      <SelectItem value="false">Belum Validasi</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -328,8 +337,8 @@ export const AssessmentsPage: React.FC = () => {
       )}
 
       {activeSection === 'rubric' && canWrite && (
-        <RubricAssessmentForm
-          onSaveAssessment={() => {
+        <LevelRecommendation
+          onSaved={() => {
             setPage(1);
             setActiveSection('list');
             void refetch();

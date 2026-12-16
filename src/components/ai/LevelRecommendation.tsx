@@ -5,7 +5,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronsUpDown,
   GraduationCap,
+  Loader2,
+  Save,
+  Search,
   Sparkles,
   Target,
   TriangleAlert,
@@ -22,13 +26,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 import { useAssessmentMutations } from '@/hooks/queries/useAssessmentsQueries';
+import { useStudentsListQuery } from '@/hooks/queries/useStudentsQueries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { getErrorMessage } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
-import type { AiEvaluationStatus, AiPredictionResult } from '@/types/assessment.types';
+import type { AiEvaluationStatus, AiPredictionResult, AssessmentTypeValue } from '@/types/assessment.types';
 
 type PredictionMode = 'level' | 'hsk';
 
@@ -36,6 +45,7 @@ type Phase = 'idle' | 'validating' | 'sending' | 'waiting' | 'composing' | 'done
 
 interface LevelRecommendationProps {
   onUse?: (level: string) => void;
+  onSaved?: () => void;
 }
 
 const RUBRIC_FIELDS = [
@@ -47,17 +57,15 @@ const RUBRIC_FIELDS = [
   { name: 'komunikasi', label: 'Komunikasi' },
 ] as const;
 
-const MODE_META: Record<PredictionMode, { title: string; description: string; endpoint: string; icon: LucideIcon }> = {
+const MODE_META: Record<PredictionMode, { title: string; description: string; icon: LucideIcon }> = {
   level: {
     title: 'Predict Level (Shuo)',
     description: 'Cek kecocokan skor dengan level Shuo yang diminta (1 sampai 5).',
-    endpoint: 'POST /api/v1/assessments/predict-level',
     icon: Target,
   },
   hsk: {
     title: 'Predict HSK',
     description: 'Prediksi tingkat HSK dari enam skor rubrik penilaian.',
-    endpoint: 'POST /api/v1/assessments/predict-hsk',
     icon: GraduationCap,
   },
 };
@@ -233,10 +241,18 @@ function ProbabilityRow({ label, percentage }: ProbabilityRowProps) {
   );
 }
 
-export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
+export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps) {
   const [predictionMode, setPredictionMode] = useState<PredictionMode | null>(null);
   const [predictionResult, setPredictionResult] = useState<AiPredictionResult | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [selectedStudentLabel, setSelectedStudentLabel] = useState('');
+  const [studentPickerOpen, setStudentPickerOpen] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [assessmentType, setAssessmentType] = useState<AssessmentTypeValue>('pretest_wawancara');
+  const [finalLaoshiLevel, setFinalLaoshiLevel] = useState('');
+  const [laoshiNotes, setLaoshiNotes] = useState('');
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [slow, setSlow] = useState(false);
@@ -244,7 +260,14 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
   const runRef = useRef(0);
   const resultRef = useRef<HTMLDivElement>(null);
 
-  const { predictLevel, predictHsk } = useAssessmentMutations();
+  const debouncedStudentSearch = useDebouncedValue(studentSearch, 250);
+  const studentsQuery = useStudentsListQuery({
+    search: debouncedStudentSearch.trim() || undefined,
+    page: 1,
+    pageSize: 20,
+  });
+
+  const { predictLevel, predictHsk, createAssessment } = useAssessmentMutations();
 
   const {
     register,
@@ -347,6 +370,9 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
       if (!isCurrent()) return;
 
       setPredictionResult(response);
+      if (response.modelSuggestedLevel && !finalLaoshiLevel.trim()) {
+        setFinalLaoshiLevel(response.modelSuggestedLevel);
+      }
       toast.success(
         values.predictionMode === 'level'
           ? 'Prediksi level Shuo berhasil dihitung.'
@@ -364,6 +390,35 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
         runRef.current += 1;
       }
     }
+  }
+
+  async function handleSaveAssessment() {
+    if (!selectedStudentId) {
+      toast.error('Pilih siswa terlebih dahulu sebelum menyimpan penilaian.');
+      return;
+    }
+    const currentTrack = predictionMode ?? 'level';
+    const currentValues = watch();
+
+    await createAssessment.mutateAsync({
+      studentId: selectedStudentId,
+      assessmentType,
+      track: currentTrack === 'level' ? 'shuo' : 'hsk',
+      requestedLevel: currentTrack === 'level' ? (currentValues.level_diminta ?? 3) : 'HSK',
+      pronunciationScore: toSliderValue(currentValues.pelafalan),
+      fluencyScore: toSliderValue(currentValues.kelancaran),
+      grammarScore: toSliderValue(currentValues.tata_bahasa),
+      vocabScore: toSliderValue(currentValues.kosakata),
+      toneScore: toSliderValue(currentValues.nada),
+      communicationScore: toSliderValue(currentValues.komunikasi),
+      modelSuggestedLevel: predictionResult?.modelSuggestedLevel ?? null,
+      confidenceScore: predictionResult?.confidenceScore ?? null,
+      finalLaoshiLevel: finalLaoshiLevel.trim() || null,
+      laoshiNotes: laoshiNotes.trim() || null,
+      isValidated: Boolean(finalLaoshiLevel.trim()),
+    });
+
+    onSaved?.();
   }
 
   const probabilityEntries = predictionResult
@@ -385,7 +440,6 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
             uji-coba
           </span>
           <CardTitle className="font-heading flex items-center gap-2 text-xl font-medium tracking-tight">
-            <Sparkles className="text-primary size-4" />
             Rekomendasi level
           </CardTitle>
           <CardDescription>
@@ -421,7 +475,6 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
                       <p className="font-heading text-lg font-medium tracking-tight">{meta.title}</p>
                       <p className="text-muted-foreground text-sm leading-relaxed">{meta.description}</p>
                     </div>
-                    <p className="text-muted-foreground font-mono text-xs">{meta.endpoint}</p>
                   </button>
                 );
               })}
@@ -437,20 +490,106 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
                   </span>
                   <div>
                     <p className="text-sm leading-tight font-medium">{modeMeta.title}</p>
-                    <p className="text-muted-foreground font-mono text-xs">{modeMeta.endpoint}</p>
+                    <p className="text-muted-foreground text-xs">{modeMeta.description}</p>
                   </div>
                 </div>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="text-muted-foreground hover:text-foreground rounded-lg"
+                  className="text-muted-foreground hover:text-foreground rounded-none"
                   disabled={isAnalyzing}
                   onClick={() => handleModeChange(null)}
                 >
                   <ArrowLeft className="size-4" />
                   Ganti mode
                 </Button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="assess-student">Siswa (untuk simpan penilaian)</FieldLabel>
+                  <Popover open={studentPickerOpen} onOpenChange={setStudentPickerOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="assess-student"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={studentPickerOpen}
+                        className="h-9 w-full justify-between rounded-none px-3 font-normal"
+                      >
+                        <span className={cn('truncate', !selectedStudentId && 'text-muted-foreground')}>
+                          {selectedStudentLabel || 'Cari & pilih siswa...'}
+                        </span>
+                        <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-(--radix-popover-trigger-width) rounded-none p-0" align="start">
+                      <div className="flex items-center border-b px-3">
+                        <Search className="text-muted-foreground mr-2 size-4 shrink-0" />
+                        <Input
+                          value={studentSearch}
+                          onChange={(event) => setStudentSearch(event.target.value)}
+                          placeholder="Ketik nama, kode, atau WA..."
+                          className="h-9 rounded-none border-0 px-0 shadow-none focus-visible:ring-0"
+                        />
+                      </div>
+                      <div className="max-h-56 overflow-y-auto p-1">
+                        {studentsQuery.isLoading ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">Memuat siswa...</div>
+                        ) : (studentsQuery.data?.items ?? []).length === 0 ? (
+                          <div className="text-muted-foreground px-3 py-4 text-center text-xs">
+                            Siswa tidak ditemukan.
+                          </div>
+                        ) : (
+                          (studentsQuery.data?.items ?? []).map((student) => {
+                            const label = `${student.fullName} (${student.studentCode || student.studentId})`;
+                            const isSelected = selectedStudentId === student.studentId;
+                            return (
+                              <button
+                                key={student.studentId}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudentId(student.studentId);
+                                  setSelectedStudentLabel(label);
+                                  setStudentPickerOpen(false);
+                                }}
+                                className={cn(
+                                  'hover:bg-accent hover:text-accent-foreground flex w-full items-center justify-between px-2.5 py-2 text-left text-sm',
+                                  isSelected && 'bg-accent/60 font-medium',
+                                )}
+                              >
+                                <span className="truncate">{label}</span>
+                                {isSelected && <Check className="text-primary size-4 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="assess-type">Jenis Penilaian</FieldLabel>
+                  <Select
+                    value={assessmentType}
+                    onValueChange={(value) => setAssessmentType(value as AssessmentTypeValue)}
+                  >
+                    <SelectTrigger id="assess-type" className="w-full rounded-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-none">
+                      <SelectItem value="pretest_wawancara" className="rounded-none">
+                        Pre-test Wawancara
+                      </SelectItem>
+                      <SelectItem value="nilai_akhir_kelas" className="rounded-none">
+                        Nilai Akhir Kelas
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
               </div>
 
               {predictionMode === 'level' && (
@@ -523,7 +662,6 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
                   Rata-rata skor <span className="text-foreground tabular-nums">{averageScore.toFixed(1)}</span> / 100
                 </p>
                 <Button type="submit" disabled={isAnalyzing} className="h-11 rounded-lg px-6 font-medium">
-                  <Sparkles className="size-4" />
                   {predictionMode === 'level' ? 'Hitung Predict Level' : 'Hitung Predict HSK'}
                 </Button>
               </div>
@@ -603,6 +741,74 @@ export function LevelRecommendation({ onUse }: LevelRecommendationProps) {
                     Gunakan level ini
                   </Button>
                 )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {predictionResult.modelSuggestedLevel && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-none"
+                      onClick={() => {
+                        setFinalLaoshiLevel(predictionResult.modelSuggestedLevel);
+                        onUse?.(predictionResult.modelSuggestedLevel);
+                      }}
+                    >
+                      Gunakan level ini
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {predictionMode !== null && (
+            <div className="bg-muted/20 space-y-4 border p-4">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Keputusan Akhir Laoshi &amp; Simpan Penilaian</p>
+                <p className="text-muted-foreground text-xs">
+                  Opsional jika hanya simulasi. Untuk menyimpan ke database, pastikan siswa sudah dipilih di atas.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="final-laoshi-level">Level Akhir (Laoshi)</FieldLabel>
+                  <Input
+                    id="final-laoshi-level"
+                    value={finalLaoshiLevel}
+                    onChange={(event) => setFinalLaoshiLevel(event.target.value)}
+                    placeholder="Contoh: Shuo 3 atau HSK 2"
+                    className="rounded-none"
+                  />
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="laoshi-notes">Catatan Laoshi (opsional)</FieldLabel>
+                  <Textarea
+                    id="laoshi-notes"
+                    rows={1}
+                    value={laoshiNotes}
+                    onChange={(event) => setLaoshiNotes(event.target.value)}
+                    placeholder="Catatan evaluasi pelafalan, kelancaran, dll."
+                    className="min-h-9 rounded-none"
+                  />
+                </Field>
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  className="rounded-none"
+                  disabled={!selectedStudentId || createAssessment.isPending}
+                  onClick={() => void handleSaveAssessment()}
+                >
+                  {createAssessment.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Save className="size-4" />
+                  )}
+                  {createAssessment.isPending ? 'Menyimpan...' : 'Simpan Penilaian'}
+                </Button>
               </div>
             </div>
           )}

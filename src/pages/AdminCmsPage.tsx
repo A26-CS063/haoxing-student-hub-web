@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { useCms } from '@/context/CmsContext';
 import { getErrorMessage } from '@/lib/api/apiError';
@@ -841,14 +842,15 @@ export const AdminCmsPage: React.FC = () => {
                           onChange={(e) => handleTutorChange(idx, 'name', e.target.value)}
                           className="bg-background rounded-lg border px-3 py-2 text-sm"
                         />
-                        <select
-                          value={tut.mode}
-                          onChange={(e) => handleTutorChange(idx, 'mode', e.target.value)}
-                          className="bg-background rounded-lg border px-3 py-2 text-sm"
-                        >
-                          <option value="online">online</option>
-                          <option value="offline">offline</option>
-                        </select>
+                        <Select value={tut.mode} onValueChange={(value) => handleTutorChange(idx, 'mode', value)}>
+                          <SelectTrigger className="w-full rounded-lg">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="online">online</SelectItem>
+                            <SelectItem value="offline">offline</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <textarea
