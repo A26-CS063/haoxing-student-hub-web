@@ -11,20 +11,25 @@ import {
   Menu,
   MessageCircle,
   Phone,
-  Quote,
   Search,
-  Star,
   Users,
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import {
+  LandingActivitiesSection,
+  LandingAlumniStoriesSection,
+  LandingBrochuresSection,
+  LandingTestimonialsMarqueeSection,
+  LandingTutorsSection,
+} from '@/components/landing/LandingShowcaseSections';
 import { PublicFaqChat } from '@/components/landing/PublicFaqChat';
+import { PublicScheduleShowcase } from '@/components/landing/PublicScheduleShowcase';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ModeToggle } from '@/components/mode-toggle';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,13 +37,12 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/AuthContext';
 import { useCms } from '@/context/CmsContext';
 import { safeImageUrl, toInstagramLink, toWaLink } from '@/lib/cms/links';
 import { cn } from '@/lib/utils';
 import { publicService } from '@/services/public/publicService';
-import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat, CmsTestimonialItem } from '@/types/cms.types';
+import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat } from '@/types/cms.types';
 import type { PublicClassItem, PublicProgramItem } from '@/types/public.types';
 import { LayerStackIllustration } from '@/components/landing/LayerStackIlustration';
 
@@ -58,7 +62,6 @@ const isBenefitIconKey = (value: unknown): value is BenefitIconKey =>
 
 const DEFAULT_HERO_STATS: CmsHeroStat[] = [];
 const DEFAULT_BENEFITS: CmsBenefitItem[] = [];
-const DEFAULT_TESTIMONIALS: CmsTestimonialItem[] = [];
 
 interface NavItem {
   href: string;
@@ -67,12 +70,12 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    href: '#keunggulan',
-    label: 'Keunggulan',
-  },
-  {
     href: '#program',
     label: 'Program',
+  },
+  {
+    href: '#brosur',
+    label: 'Brosur',
   },
   {
     href: '#jadwal',
@@ -83,16 +86,20 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Laoshi',
   },
   {
+    href: '#kegiatan',
+    label: 'Kegiatan',
+  },
+  {
+    href: '#alumni',
+    label: 'Alumni',
+  },
+  {
     href: '#testimoni',
     label: 'Testimoni',
   },
   {
     href: '#faq',
     label: 'FAQ',
-  },
-  {
-    href: '#kontak',
-    label: 'Kontak',
   },
 ];
 
@@ -142,14 +149,6 @@ const CELL = 'rounded-none border-0 border-b border-r shadow-none transition-col
 const CELL_GRID = '-mb-px -mr-px grid';
 
 const LOGO_THEMED = 'dark:brightness-0 dark:invert';
-
-const getInitials = (name: string): string =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
 
 type Point = readonly [number, number];
 
@@ -321,7 +320,7 @@ function buildProgramFeatures(program: PublicProgramItem): string[] {
 export default function LandingPage() {
   const { content } = useCms();
   const { session } = useAuth();
-  const { hero, tutors, contact } = content;
+  const { hero, contact } = content;
 
   const [selectedProgramType, setSelectedProgramType] = useState<string>('all');
   const [programSearch, setProgramSearch] = useState('');
@@ -392,7 +391,9 @@ export default function LandingPage() {
     };
   }, []);
 
-  const waLink = toWaLink(contact.whatsapp ?? '');
+  const contactWhatsapp =
+    contact.whatsapp && !contact.whatsapp.includes('800000000') ? contact.whatsapp : '+62 857-8822-4741';
+  const waLink = toWaLink(contactWhatsapp);
   const igLink = toInstagramLink(contact.instagram ?? '');
   const heroImage = safeImageUrl(hero.imageUrl);
 
@@ -408,8 +409,6 @@ export default function LandingPage() {
     description: '',
     ctaLabel: '',
   };
-  const testimonials =
-    content.testimonials && content.testimonials.length > 0 ? content.testimonials : DEFAULT_TESTIMONIALS;
 
   return (
     <div className="bg-background text-foreground min-h-svh">
@@ -688,7 +687,7 @@ export default function LandingPage() {
                     {displayedPrograms.map((program) => {
                       const features = buildProgramFeatures(program);
                       const link = toWaLink(
-                        contact.whatsapp ?? '',
+                        contactWhatsapp,
                         `Halo, saya ingin bertanya tentang program ${program.programName} (${program.levelCode}).`,
                       );
                       return (
@@ -786,83 +785,12 @@ export default function LandingPage() {
               }
             />
 
-            {classesError && (
-              <Alert variant="destructive" className="mt-8">
-                <AlertDescription>{classesError}</AlertDescription>
-              </Alert>
-            )}
-
-            <Card className="mt-12 overflow-hidden rounded-xl py-0 shadow-none">
-              <Table>
-                <TableHeader className="bg-muted/50">
-                  <TableRow>
-                    <TableHead className="px-5 py-3 font-mono text-xs">Program & kelompok</TableHead>
-                    <TableHead className="px-5 font-mono text-xs">Periode</TableHead>
-                    <TableHead className="px-5 font-mono text-xs">Jam</TableHead>
-                    <TableHead className="px-5 font-mono text-xs">Laoshi</TableHead>
-                    <TableHead className="px-5 font-mono text-xs">Kuota</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loadingClasses ? (
-                    Array.from(
-                      {
-                        length: 3,
-                      },
-                      (_, rowIdx) => (
-                        <TableRow key={`skeleton-${rowIdx}`}>
-                          {Array.from(
-                            {
-                              length: 5,
-                            },
-                            (_, cellIdx) => (
-                              <TableCell key={cellIdx} className="px-5 py-4">
-                                <Skeleton className="h-5 w-full max-w-28" />
-                              </TableCell>
-                            ),
-                          )}
-                        </TableRow>
-                      ),
-                    )
-                  ) : publicClasses.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-muted-foreground px-5 py-10 text-center">
-                        Belum ada jadwal kelas aktif untuk ditampilkan.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    publicClasses.map((cls) => (
-                      <TableRow key={cls.classId}>
-                        <TableCell className="px-5 py-4">
-                          <div className="font-medium">{cls.program.programName}</div>
-                          <div className="text-muted-foreground text-xs">
-                            {cls.groupName} · {cls.program.levelCode}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground px-5">{cls.period.month}</TableCell>
-                        <TableCell className="px-5 font-mono text-sm tabular-nums">
-                          {cls.startTime} – {cls.endTime}
-                        </TableCell>
-                        <TableCell className="px-5">{cls.teacher.name}</TableCell>
-                        <TableCell className="px-5">
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              'font-mono text-xs font-normal',
-                              cls.isFull
-                                ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300'
-                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
-                            )}
-                          >
-                            {cls.isFull ? 'Penuh' : `Sisa ${cls.remainingQuota}`}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </Card>
+            <PublicScheduleShowcase
+              classes={publicClasses}
+              isLoading={loadingClasses}
+              errorMessage={classesError}
+              whatsappNumber={contactWhatsapp}
+            />
           </div>
         </Band>
 
@@ -908,101 +836,15 @@ export default function LandingPage() {
           </Band>
         )}
 
-        {tutors.length > 0 && (
-          <Band id="tutor">
-            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
-              <SectionHeading
-                tag="Tim pengajar"
-                title="Laoshi profesional & berpengalaman"
-                description="Belajar langsung dari pengajar yang paham cara membuat Mandarin terasa mudah."
-              />
-            </div>
+        <LandingBrochuresSection whatsappLink={waLink} />
 
-            <div className="overflow-hidden border-t">
-              <div className={cn(CELL_GRID, 'md:grid-cols-2 lg:grid-cols-3')}>
-                {tutors.map((t, idx) => {
-                  const tutorPhoto = safeImageUrl(t.photoUrl);
-                  return (
-                    <Card key={t.id || `tut-${idx}`} className={cn(CELL, 'gap-5 p-2')}>
-                      <CardHeader className="flex-row items-center gap-4">
-                        <Avatar className="size-14 border">
-                          {tutorPhoto && <AvatarImage src={tutorPhoto} alt={t.name} />}
-                          <AvatarFallback className="bg-primary/10 text-primary font-medium">
-                            {getInitials(t.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex flex-col items-start gap-1.5">
-                          <CardTitle className="font-heading text-lg font-medium tracking-tight">{t.name}</CardTitle>
-                          <Badge variant="outline" className="font-mono text-xs font-normal">
-                            {t.mode === 'online' ? 'Kelas online' : 'Kelas offline'}
-                          </Badge>
-                        </div>
-                      </CardHeader>
-                      {t.credentials.length > 0 && (
-                        <CardContent>
-                          <ul className="text-muted-foreground flex flex-col gap-2.5 text-sm">
-                            {t.credentials.map((c, i) => (
-                              <li key={`${c}-${i}`} className="flex items-start gap-2.5">
-                                <Star className="fill-primary text-primary mt-1 size-3.5 shrink-0" aria-hidden="true" />
-                                <span>{c}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </CardContent>
-                      )}
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          </Band>
-        )}
+        <LandingTutorsSection />
 
-        {testimonials.length > 0 && (
-          <Band id="testimoni">
-            <div className={cn(SECTION_PAD, 'pb-12 md:pb-16')}>
-              <SectionHeading
-                tag="Testimoni"
-                title="Apa kata siswa kami"
-                description="Pengalaman nyata dari mereka yang sudah belajar bareng Haoxing."
-              />
-            </div>
+        <LandingActivitiesSection />
 
-            <div className="overflow-hidden border-t">
-              <div className={cn(CELL_GRID, 'md:grid-cols-3')}>
-                {testimonials.map((item) => {
-                  const avatar = safeImageUrl(
-                    (
-                      item as {
-                        avatarUrl?: string;
-                      }
-                    ).avatarUrl,
-                  );
-                  return (
-                    <Card key={item.id} className={cn(CELL, 'justify-between gap-6 p-2')}>
-                      <CardContent className="flex flex-col gap-4">
-                        <Quote className="text-primary size-6" aria-hidden="true" />
-                        <p className="text-foreground/85 text-sm leading-relaxed">{item.quote}</p>
-                      </CardContent>
-                      <CardFooter className="gap-3">
-                        <Avatar className="size-10 border">
-                          {avatar && <AvatarImage src={avatar} alt={item.name} />}
-                          <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                            {getInitials(item.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <p className="text-sm font-medium">{item.name}</p>
-                          <p className="text-muted-foreground text-xs">{item.roleOrProgram ?? ''}</p>
-                        </div>
-                      </CardFooter>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          </Band>
-        )}
+        <LandingAlumniStoriesSection />
+
+        <LandingTestimonialsMarqueeSection />
 
         <Band id="faq">
           <div className={cn(SECTION_PAD, 'grid gap-12 lg:grid-cols-12')}>
@@ -1091,10 +933,10 @@ export default function LandingPage() {
                     <span>{contact.address}</span>
                   </li>
                 )}
-                {contact.whatsapp && (
+                {contactWhatsapp && (
                   <li className="flex items-center gap-3">
                     <Phone className="text-primary size-4 shrink-0" aria-hidden="true" />
-                    <span>{contact.whatsapp}</span>
+                    <span>{contactWhatsapp}</span>
                   </li>
                 )}
                 {contact.instagram && (

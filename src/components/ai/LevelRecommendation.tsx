@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ArrowLeft,
@@ -10,7 +9,6 @@ import {
   Loader2,
   Save,
   Search,
-  Sparkles,
   Target,
   TriangleAlert,
   type LucideIcon,
@@ -26,11 +24,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { MultiStepLoader, type LoadingState } from '@/components/ui/multi-step-loader';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAssessmentMutations } from '@/hooks/queries/useAssessmentsQueries';
 import { useStudentsListQuery } from '@/hooks/queries/useStudentsQueries';
@@ -70,20 +68,16 @@ const MODE_META: Record<PredictionMode, { title: string; description: string; ic
   },
 };
 
-const ANALYSIS_STEPS: readonly { label: string }[] = [
-  { label: 'Memvalidasi skor rubrik' },
-  { label: 'Mengirim data ke layanan AI' },
-  { label: 'Model sedang menganalisis' },
-  { label: 'Menyusun rekomendasi' },
+const LOADING_STATES: LoadingState[] = [
+  { text: 'Memvalidasi skor rubrik' },
+  { text: 'Mengirim data ke layanan AI' },
+  { text: 'Model sedang menganalisis' },
+  { text: 'Menyusun rekomendasi level' },
 ];
-
-const PHASE_ORDER: readonly Phase[] = ['validating', 'sending', 'waiting', 'composing', 'done'];
 
 const STEP_MS = 650;
 
 const DONE_HOLD_MS = 500;
-
-const SLOW_AFTER_MS = 8_000;
 
 const scoreFieldSchema = z.coerce
   .number({ message: 'Nilai harus berupa angka.' })
@@ -140,85 +134,6 @@ const toSliderValue = (value: number): number => (Number.isFinite(value) ? Math.
 const firstSliderValue = (next: number | readonly number[]): number | undefined =>
   typeof next === 'number' ? next : next[0];
 
-interface AnalysisOverlayProps {
-  phase: Phase;
-  slow: boolean;
-  modeTitle: string;
-}
-
-function AnalysisOverlay({ phase, slow, modeTitle }: AnalysisOverlayProps) {
-  if (phase === 'idle') return null;
-
-  const current = PHASE_ORDER.indexOf(phase);
-  const percent = Math.round((current / ANALYSIS_STEPS.length) * 100);
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="analysis-title"
-      className="animate-in fade-in fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm duration-200"
-    >
-      <Card className="w-full max-w-sm gap-5 py-6 shadow-2xl">
-        <CardHeader className="gap-2">
-          <span className="text-muted-foreground inline-flex items-center gap-2 font-mono text-xs">
-            <span className="bg-primary size-1.5 rounded-[2px]" aria-hidden="true" />
-            analisis-ai
-          </span>
-          <CardTitle id="analysis-title" className="font-heading text-xl font-medium tracking-tight">
-            Menganalisis penilaian
-          </CardTitle>
-          <CardDescription>{modeTitle}</CardDescription>
-        </CardHeader>
-
-        <CardContent className="flex flex-col gap-5">
-          <ol className="flex flex-col gap-3.5" aria-live="polite">
-            {ANALYSIS_STEPS.map((step, index) => {
-              const isDone = index < current;
-              const isActive = index === current;
-              return (
-                <li key={step.label} className="flex items-center gap-3 text-sm">
-                  {isDone ? (
-                    <span className="bg-primary text-primary-foreground animate-in zoom-in-50 flex size-5 shrink-0 items-center justify-center rounded-full duration-300">
-                      <Check className="size-3" aria-hidden="true" />
-                    </span>
-                  ) : isActive ? (
-                    <Spinner className="size-5 shrink-0" />
-                  ) : (
-                    <span
-                      className="border-muted-foreground/40 size-5 shrink-0 rounded-full border border-dashed"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span
-                    className={cn(
-                      'transition-colors duration-300',
-                      isDone && 'text-muted-foreground',
-                      isActive && 'text-foreground shimmer font-medium',
-                      !isDone && !isActive && 'text-muted-foreground/60',
-                    )}
-                  >
-                    {step.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-
-          <Progress value={percent} className="h-1" />
-
-          {slow && (
-            <p className="text-muted-foreground text-xs" role="status">
-              Layanan AI sedang bangun, ini bisa memakan waktu sampai satu menit. Mohon tunggu.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </div>,
-    document.body,
-  );
-}
-
 interface ProbabilityRowProps {
   label: string;
   percentage: number;
@@ -255,7 +170,6 @@ export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps
   const [laoshiNotes, setLaoshiNotes] = useState('');
 
   const [phase, setPhase] = useState<Phase>('idle');
-  const [slow, setSlow] = useState(false);
 
   const runRef = useRef(0);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -311,7 +225,6 @@ export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps
   function handleModeChange(nextMode: PredictionMode | null) {
     runRef.current += 1;
     setPhase('idle');
-    setSlow(false);
     setPredictionMode(nextMode);
     setValue('predictionMode', nextMode ?? 'level');
     clearErrors('level_diminta');
@@ -334,10 +247,6 @@ export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps
       nada: values.nada,
       komunikasi: values.komunikasi,
     };
-
-    const slowTimer = window.setTimeout(() => {
-      if (isCurrent()) setSlow(true);
-    }, SLOW_AFTER_MS);
 
     const request =
       values.predictionMode === 'level'
@@ -382,11 +291,8 @@ export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps
       if (!isCurrent()) return;
       setRequestError(getErrorMessage(error, 'Rekomendasi gagal. Silakan isi level secara manual.'));
     } finally {
-      window.clearTimeout(slowTimer);
-
       if (isCurrent()) {
         setPhase('idle');
-        setSlow(false);
         runRef.current += 1;
       }
     }
@@ -815,7 +721,7 @@ export function LevelRecommendation({ onUse, onSaved }: LevelRecommendationProps
         </CardContent>
       </Card>
 
-      <AnalysisOverlay phase={phase} slow={slow} modeTitle={modeMeta?.title ?? ''} />
+      <MultiStepLoader loadingStates={LOADING_STATES} loading={isAnalyzing} duration={700} loop={false} />
     </>
   );
 }

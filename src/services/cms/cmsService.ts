@@ -27,7 +27,7 @@ export const DEFAULT_CMS_CONTENT: SiteContent = {
   testimonials: [],
   contact: {
     address: '',
-    whatsapp: '628000000000',
+    whatsapp: '+62 857-8822-4741',
     instagram: '',
   },
 };

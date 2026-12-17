@@ -93,7 +93,7 @@ export const DEFAULT_CONTENT: SiteContent = {
   ],
   contact: {
     address: 'Jl. Anyelir No.8, Tulungrejo, Pare, Kampung Inggris',
-    whatsapp: '0857-8822-4741',
+    whatsapp: '+62 857-8822-4741',
     instagram: '@haoxingmandarin.center',
   },
 };
