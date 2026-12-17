@@ -164,7 +164,7 @@ export function PublicScheduleShowcase({
                 aria-pressed={viewMode === 'agenda'}
               >
                 <LayoutList className="size-3.5" />
-                Agenda
+                List
               </Button>
               <Button
                 type="button"
@@ -175,7 +175,7 @@ export function PublicScheduleShowcase({
                 aria-pressed={viewMode === 'grid'}
               >
                 <LayoutGrid className="size-3.5" />
-                Kartu
+                Card
               </Button>
             </div>
           </div>

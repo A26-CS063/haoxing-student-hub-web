@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
-  AtSign,
   BookOpen,
   CheckCircle2,
   Clock,
   Globe2,
+  Instagram,
   MapPin,
   Menu,
   MessageCircle,
@@ -39,7 +39,7 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger 
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { useCms } from '@/context/CmsContext';
-import { safeImageUrl, toInstagramLink, toWaLink } from '@/lib/cms/links';
+import { safeImageUrl, toInstagramLink, toTiktokLink, toWaLink } from '@/lib/cms/links';
 import { cn } from '@/lib/utils';
 import { publicService } from '@/services/public/publicService';
 import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat } from '@/types/cms.types';
@@ -391,10 +391,14 @@ export default function LandingPage() {
     };
   }, []);
 
+  const contactAddress = contact.address?.trim() || 'Jl. Anyelir No.8, Tulungrejo, Pare, Kampung Inggris';
   const contactWhatsapp =
     contact.whatsapp && !contact.whatsapp.includes('800000000') ? contact.whatsapp : '+62 857-8822-4741';
+  const contactInstagram = '@haoxingmandarin.center';
+  const contactTiktok = '@haoxingmandarin.center';
   const waLink = toWaLink(contactWhatsapp);
-  const igLink = toInstagramLink(contact.instagram ?? '');
+  const igLink = toInstagramLink(contactInstagram);
+  const tiktokLink = toTiktokLink(contactTiktok);
   const heroImage = safeImageUrl(hero.imageUrl);
 
   const heroStats = hero.stats && hero.stats.length > 0 ? hero.stats : DEFAULT_HERO_STATS;
@@ -927,30 +931,43 @@ export default function LandingPage() {
             <div className="md:col-span-4">
               <p className="text-muted-foreground mb-4 font-mono text-xs">Kontak</p>
               <ul className="text-foreground/85 flex flex-col gap-3 text-sm">
-                {contact.address && (
-                  <li className="flex items-start gap-3">
-                    <MapPin className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <span>{contact.address}</span>
-                  </li>
-                )}
+                <li className="flex items-start gap-3">
+                  <MapPin className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>{contactAddress}</span>
+                </li>
                 {contactWhatsapp && (
                   <li className="flex items-center gap-3">
                     <Phone className="text-primary size-4 shrink-0" aria-hidden="true" />
                     <span>{contactWhatsapp}</span>
                   </li>
                 )}
-                {contact.instagram && (
-                  <li className="flex items-center gap-3">
-                    <AtSign className="text-primary size-4 shrink-0" aria-hidden="true" />
-                    {igLink ? (
-                      <a href={igLink} {...EXTERNAL_LINK} className="underline-offset-4 hover:underline">
-                        {contact.instagram.replace(/^@/, '')}
-                      </a>
-                    ) : (
-                      <span>{contact.instagram.replace(/^@/, '')}</span>
-                    )}
-                  </li>
-                )}
+                <li className="flex items-center gap-3">
+                  <Instagram className="text-primary size-4 shrink-0" aria-hidden="true" />
+                  {igLink ? (
+                    <a href={igLink} {...EXTERNAL_LINK} className="underline-offset-4 hover:underline">
+                      @{contactInstagram.replace(/^@/, '')}
+                    </a>
+                  ) : (
+                    <span>@{contactInstagram.replace(/^@/, '')}</span>
+                  )}
+                </li>
+                <li className="flex items-center gap-3">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="text-primary size-4 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                  </svg>
+                  {tiktokLink ? (
+                    <a href={tiktokLink} {...EXTERNAL_LINK} className="underline-offset-4 hover:underline">
+                      @{contactTiktok.replace(/^@/, '')}
+                    </a>
+                  ) : (
+                    <span>@{contactTiktok.replace(/^@/, '')}</span>
+                  )}
+                </li>
               </ul>
             </div>
           </div>
