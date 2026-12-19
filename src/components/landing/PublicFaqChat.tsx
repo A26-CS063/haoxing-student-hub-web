@@ -188,22 +188,11 @@ export function PublicFaqChat({ waLink }: PublicFaqChatProps) {
                   {msg.content}
                 </div>
 
-                {!isUser && ((msg.sources && msg.sources.length > 0) || typeof msg.responseTimeMs === 'number') && (
+                {!isUser && typeof msg.responseTimeMs === 'number' && (
                   <div className="flex flex-wrap items-center gap-1.5 px-1">
-                    {msg.sources?.map((src) => (
-                      <Badge
-                        key={src}
-                        variant="outline"
-                        className="text-muted-foreground rounded-md px-1.5 py-0 text-[10px] font-normal"
-                      >
-                        {src}
-                      </Badge>
-                    ))}
-                    {typeof msg.responseTimeMs === 'number' && (
-                      <span className="text-muted-foreground font-mono text-[10px]">
-                        {(msg.responseTimeMs / 1000).toFixed(1)}d
-                      </span>
-                    )}
+                    <span className="text-muted-foreground font-mono text-[10px]">
+                      {(msg.responseTimeMs / 1000).toFixed(1)}d
+                    </span>
                   </div>
                 )}
               </div>
