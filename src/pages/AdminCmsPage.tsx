@@ -208,7 +208,7 @@ export const AdminCmsPage: React.FC = () => {
     setHighlightsText(cloned.hero.highlights.join('\n'));
   }, [content]);
 
-  const isAdmin = role === 'admin';
+  const isAdmin = role === 'admin' || role === 'owner';
   const isBusy = loading || uploadingImage || publishing;
 
   const strictPayload = useMemo(() => toStrictCmsPayload(draft), [draft]);

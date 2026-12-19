@@ -1,3 +1,4 @@
+import { isValidRole } from '@/lib/roles';
 import type { Session } from '@/types/auth.type';
 
 export const SESSION_KEY = 'hsh.session';
@@ -12,7 +13,7 @@ function isSession(value: unknown): value is Session {
     typeof s.user.id === 'string' &&
     typeof s.user.email === 'string' &&
     typeof s.user.fullName === 'string' &&
-    (s.user.role === 'admin' || s.user.role === 'owner')
+    isValidRole(s.user.role)
   );
 }
 

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { normalizeRole } from '@/lib/roles';
 import { authService } from '@/services/auth/authService';
 import { SESSION_KEY } from '@/services/auth/sessionStore';
 import { AuthError, type Role, type Session } from '@/types/auth.type';
@@ -15,18 +16,6 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   clearNotice: () => void;
-}
-
-function normalizeRole(rawRole: unknown): Role | null {
-  if (!rawRole) return null;
-  const normalized = String(rawRole).trim().toLowerCase();
-  if (normalized === 'owner' || normalized === 'pemilik') {
-    return 'owner';
-  }
-  if (normalized === 'admin') {
-    return 'admin';
-  }
-  return null;
 }
 
 const REFRESH_LEAD_MS = 60_000;
@@ -105,8 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       session,
       role: resolvedRole,
-      canWrite: resolvedRole === 'admin',
-      isOwner: resolvedRole === 'owner',
+      canWrite: resolvedRole === 'admin' || resolvedRole === 'owner' || resolvedRole === 'laoshi',
+      isOwner: false,
       notice,
       login,
       logout,

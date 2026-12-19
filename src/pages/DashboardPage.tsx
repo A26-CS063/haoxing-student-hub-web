@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
+import { PortalInsightsSection } from '@/components/charts/PortalInsightsSection';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
@@ -93,22 +94,24 @@ export default function DashboardPage() {
               {ROLE_DESCRIPTION[role]}
             </p>
           </div>
-
-          <div className="relative grid grid-cols-2 divide-x border-t">
-            <div className="flex flex-col gap-1 px-6 py-6 md:px-10">
-              <p className="font-heading text-foreground text-3xl font-medium tracking-tighter md:text-4xl">
-                {totalModules}
-              </p>
-              <p className="text-muted-foreground font-mono text-xs">Modul tersedia</p>
-            </div>
-            <div className="flex flex-col gap-1 px-6 py-6 md:px-10">
-              <p className="font-heading text-foreground text-3xl font-medium tracking-tighter md:text-4xl">
-                {groupedSections.length}
-              </p>
-              <p className="text-muted-foreground font-mono text-xs">Kelompok menu</p>
-            </div>
-          </div>
         </section>
+
+        <PortalInsightsSection role={role} />
+
+        <div className="relative grid grid-cols-2 divide-x border-t">
+          <div className="flex flex-col gap-1 px-6 py-6 md:px-10">
+            <p className="font-heading text-foreground text-3xl font-medium tracking-tighter md:text-4xl">
+              {totalModules}
+            </p>
+            <p className="text-muted-foreground font-mono text-xs">Modul tersedia</p>
+          </div>
+          <div className="flex flex-col gap-1 px-6 py-6 md:px-10">
+            <p className="font-heading text-foreground text-3xl font-medium tracking-tighter md:text-4xl">
+              {groupedSections.length}
+            </p>
+            <p className="text-muted-foreground font-mono text-xs">Kelompok menu</p>
+          </div>
+        </div>
 
         {groupedSections.length === 0 ? (
           <div className="text-muted-foreground border-t px-6 py-10 text-center text-sm md:px-10">

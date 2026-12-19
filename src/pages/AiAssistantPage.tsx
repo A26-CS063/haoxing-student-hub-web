@@ -678,7 +678,7 @@ export default function AiAssistantPage() {
                     </div>
                   </div>
 
-                  {role === 'admin' && (
+                  {(role === 'admin' || role === 'owner') && (
                     <Button
                       type="button"
                       variant="ghost"

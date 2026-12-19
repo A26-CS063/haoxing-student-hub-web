@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { normalizeRole } from '@/lib/roles';
 import AiAssistantPage from '@/pages/AiAssistantPage';
 import AssessmentsPage from '@/pages/AssessmentsPage';
 import ClassesPage from '@/pages/ClassesPage';
@@ -40,17 +41,12 @@ export interface AppRoute {
 }
 
 export function normalizeAppRole(rawRole?: string | null): Role {
-  const normalized = String(rawRole ?? '')
-    .trim()
-    .toLowerCase();
-  if (normalized === 'owner' || normalized === 'pemilik') {
-    return 'owner';
-  }
-  return 'admin';
+  return normalizeRole(rawRole) ?? 'admin';
 }
 
 export function canWriteRole(rawRole?: string | null): boolean {
-  return normalizeAppRole(rawRole) === 'admin';
+  const role = normalizeAppRole(rawRole);
+  return role === 'admin' || role === 'owner' || role === 'laoshi';
 }
 
 export const APP_ROUTES: AppRoute[] = [
@@ -59,7 +55,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Beranda',
     group: 'Utama',
     icon: LayoutDashboard,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: DashboardPage,
   },
   {
@@ -67,7 +63,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Data siswa',
     group: 'Akademik & Siswa',
     icon: GraduationCap,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: StudentsPage,
   },
   {
@@ -75,7 +71,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Pendaftaran kelas',
     group: 'Akademik & Siswa',
     icon: CalendarCheck,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: EnrollmentsPage,
   },
   {
@@ -83,7 +79,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Jadwal kelas',
     group: 'Akademik & Siswa',
     icon: CalendarRange,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: ClassesPage,
   },
   {
@@ -91,7 +87,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Penilaian',
     group: 'Akademik & Siswa',
     icon: ClipboardCheck,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: AssessmentsPage,
   },
   {
@@ -99,7 +95,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Program & jadwal',
     group: 'Akademik & Siswa',
     icon: BookOpen,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: ProgramsPage,
   },
   {
@@ -115,7 +111,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Ulasan siswa',
     group: 'Operasional',
     icon: MessageSquareQuote,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: ReviewsPage,
   },
   {
@@ -123,7 +119,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Asisten AI',
     group: 'AI',
     icon: MessageCircleCode,
-    roles: ['admin', 'owner'],
+    roles: ['admin', 'owner', 'laoshi'],
     component: AiAssistantPage,
   },
   {
@@ -131,7 +127,7 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Kelola website',
     group: 'Operasional',
     icon: Globe,
-    roles: ['admin'],
+    roles: ['admin', 'owner'],
     component: CmsPage,
   },
 ];

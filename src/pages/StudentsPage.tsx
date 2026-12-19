@@ -34,7 +34,6 @@ export const StudentsPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StudentStatus | ''>('');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -46,11 +45,10 @@ export const StudentsPage: React.FC = () => {
     () => ({
       search: search.trim() || undefined,
       status: statusFilter || undefined,
-      includeArchived,
       page,
       pageSize: 20,
     }),
-    [search, statusFilter, includeArchived, page],
+    [search, statusFilter, page],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } = useStudentsListQuery(queryParams);
@@ -347,18 +345,6 @@ export const StudentsPage: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
-
-              <label className="bg-background text-muted-foreground inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeArchived}
-                  onChange={(e) => {
-                    setPage(1);
-                    setIncludeArchived(e.target.checked);
-                  }}
-                />
-                Termasuk arsip
-              </label>
             </div>
           </div>
         }

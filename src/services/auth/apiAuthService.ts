@@ -1,6 +1,7 @@
 import { ApiClientError } from '@/lib/api/apiError';
 import { apiPost } from '@/lib/api/axiosClient';
-import { AuthError, type Role, type Session } from '@/types/auth.type';
+import { normalizeRole } from '@/lib/roles';
+import { AuthError, type Session } from '@/types/auth.type';
 
 import { clearSession, readSession, writeSession } from './sessionStore';
 
@@ -11,14 +12,6 @@ const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export interface LoginCredentials {
   email: string;
   password: string;
-}
-
-function normalizeRole(rawRole: unknown): Role {
-  const value = String(rawRole ?? '')
-    .toLowerCase()
-    .trim();
-  if (value === 'owner' || value === 'pemilik') return 'owner';
-  return 'admin';
 }
 
 function parseExpiresAt(raw: Record<string, unknown>): number | undefined {
@@ -46,7 +39,7 @@ function mapUser(rawUser: unknown, fallbackEmail = ''): AuthUser {
     id: String(u.id ?? u.userId ?? u.user_id ?? ''),
     email: String(u.email ?? fallbackEmail),
     fullName: String(u.fullName ?? u.full_name ?? u.name ?? fallbackEmail),
-    role: normalizeRole(u.role),
+    role: normalizeRole(u.role) ?? 'admin',
   };
 }
 

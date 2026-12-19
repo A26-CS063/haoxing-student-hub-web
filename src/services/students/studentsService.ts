@@ -114,7 +114,6 @@ export async function getStudents(
       search: query.search?.trim() || undefined,
       status: singleStatus || undefined,
       hasPretest: query.hasPretest !== undefined ? String(query.hasPretest) : undefined,
-      isArchived: query.includeArchived === undefined ? undefined : query.includeArchived ? undefined : 'false',
       page: query.page,
       limit: query.pageSize,
     },
@@ -169,7 +168,6 @@ export async function getStudentFilterOptions(): Promise<StudentFilterOptions> {
   const pageData = await getStudents({
     page: 1,
     pageSize: 200,
-    includeArchived: true,
   });
   const programs = Array.from(new Set(pageData.items.map((s) => s.program).filter((p) => Boolean(p) && p !== '-')));
   const levels = Array.from(new Set(pageData.items.map((s) => s.level).filter((lvl): lvl is string => Boolean(lvl))));
