@@ -442,13 +442,13 @@ export function LandingActivitiesSection() {
               onClick={() => setLightboxIndex(index)}
               className="group bg-muted/20 relative flex flex-col justify-between overflow-hidden border-r border-b text-left"
             >
-              <div className="flex aspect-square w-full items-center justify-center overflow-hidden p-2">
+              <div className="aspect-[4/5] w-full overflow-hidden">
                 <img
                   src={activity.image}
                   alt={activity.title}
                   loading="lazy"
                   decoding="async"
-                  className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               </div>
               <div className="bg-background/95 border-t px-4 py-3">
