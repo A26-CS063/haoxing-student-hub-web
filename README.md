@@ -30,17 +30,34 @@ Warna: maroon `#54131E`, krem `#FFF9F2`, beige `#DCD4C0`, peach `#FFB992`, arang
 | Sesi kedaluwarsa otomatis                | `AuthContext` menjadwalkan logout saat `expiresAt` tercapai dan menampilkan pesan "Sesi berakhir".                                                                                                                            |
 | Kembali ke halaman tujuan                | Setelah login, pengguna diarahkan ke `/portal` secara default (atau ke rute portal yang sebelumnya diakses), tidak kembali ke halaman landing `/` maupun `/login`.                                                            |
 | Pemilik hanya membaca                    | Halaman tertentu menampilkan lencana "Hanya baca" untuk pemilik. Tombol ubah data nanti harus disembunyikan untuk peran ini.                                                                                                  |
+| i                                        |
 
 ## Peran dan menu
 
-| Menu                 | Admin | Pemilik        |
-| -------------------- | ----- | -------------- |
-| Beranda              | ya    | ya             |
-| Data siswa           | ya    | ya (baca saja) |
-| Tindak lanjut        | ya    | ya (baca saja) |
-| Asisten AI           | ya    | ya             |
-| Dokumen aturan       | ya    | tidak          |
-| Aturan tindak lanjut | ya    | tidak          |
+| Menu / Fitur                 | Admin | Pemilik | Laoshi |
+| ---------------------------- | ----- | ------- | ------ |
+| Beranda & Analytics Akademik | ya    | ya      | ya     |
+| Analytics Keuangan & Refund  | ya    | ya      | tidak  |
+| Download Dataset ZIP         | ya    | ya      | tidak  |
+| Data siswa                   | ya    | ya      | ya     |
+| Pendaftaran kelas            | ya    | ya      | ya     |
+| Jadwal kelas                 | ya    | ya      | ya     |
+| Penilaian                    | ya    | ya      | ya     |
+| Program & jadwal             | ya    | ya      | ya     |
+| Keuangan                     | ya    | ya      | tidak  |
+| Ulasan siswa                 | ya    | ya      | ya     |
+| Asisten AI                   | ya    | ya      | ya     |
+| Kelola website (CMS)         | ya    | ya      | tidak  |
+
+## Akun Kredensial Login (Testing)
+
+Gunakan akun di bawah ini pada halaman `/login` untuk menguji hak akses masing-masing peran (kredensial mengikuti data seed/database pada `haoxing-core-api` — silakan sesuaikan nilai password sebelum dibagikan):
+
+| Peran (`role`) | Email                | Password                 | Catatan Akses                                          |
+| -------------- | -------------------- | ------------------------ | ------------------------------------------------------ |
+| `admin`        | `admin@haoxing.id`   | `<isi-password-admin>`   | Akses penuh seluruh modul, keuangan, dan CMS           |
+| `pemilik`      | `pemilik@haoxing.id` | `<isi-password-pemilik>` | Akses penuh setara `admin` (termasuk keuangan/CMS)     |
+| `laoshi`       | `laoshi@haoxing.id`  | `<isi-password-laoshi>`  | Akses akademik & AI; menu Keuangan & CMS disembunyikan |
 
 ## Perkembangan & penyambungan ke backend
 
