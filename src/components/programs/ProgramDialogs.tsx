@@ -297,7 +297,6 @@ export function PeriodFormDialog({
   } = useForm<PeriodFormValues>({
     resolver: zodResolver(periodFormSchema),
     defaultValues: {
-      periodId: '',
       month: '',
       startDate: '',
       endDate: '',
@@ -309,7 +308,6 @@ export function PeriodFormDialog({
     if (!open) return;
     if (editingPeriod) {
       reset({
-        periodId: editingPeriod.periodId,
         month: editingPeriod.month,
         startDate: editingPeriod.startDate.slice(0, 10),
         endDate: editingPeriod.endDate.slice(0, 10),
@@ -317,7 +315,6 @@ export function PeriodFormDialog({
       });
     } else {
       reset({
-        periodId: '',
         month: '',
         startDate: '',
         endDate: '',
@@ -338,14 +335,6 @@ export function PeriodFormDialog({
 
         <form onSubmit={handleSubmit(onSubmitValues)} noValidate>
           <FieldGroup className="gap-4">
-            {!isEdit && (
-              <Field data-invalid={Boolean(errors.periodId)}>
-                <FieldLabel htmlFor="per-id">ID Periode (opsional)</FieldLabel>
-                <Input id="per-id" {...register('periodId')} placeholder="Otomatis PRYYYYMM" />
-                <FieldError errors={[errors.periodId]} />
-              </Field>
-            )}
-
             <Field data-invalid={Boolean(errors.month)}>
               <FieldLabel htmlFor="per-month">Bulan (YYYY-MM) *</FieldLabel>
               <Input id="per-month" type="month" {...register('month')} />

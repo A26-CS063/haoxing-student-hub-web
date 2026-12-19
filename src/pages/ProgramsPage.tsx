@@ -132,10 +132,7 @@ export const ProgramsPage: React.FC = () => {
         },
       });
     } else {
-      await mutations.createPeriod.mutateAsync({
-        ...values,
-        periodId: values.periodId || undefined,
-      });
+      await mutations.createPeriod.mutateAsync(values);
     }
     setPeriodDialogOpen(false);
     setEditingPeriod(null);

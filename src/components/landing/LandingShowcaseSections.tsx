@@ -16,12 +16,19 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Timeline } from '@/components/ui/timeline';
+import { useCms } from '@/context/CmsContext';
+import { safeImageUrl } from '@/lib/cms/links';
 import {
   STATIC_ACTIVITIES,
   STATIC_ALUMNI_STORIES,
   STATIC_BROCHURES,
   STATIC_TESTIMONIALS,
   STATIC_TUTORS,
+  type StaticActivityItem,
+  type StaticAlumniStory,
+  type StaticBrochureItem,
+  type StaticTestimonialItem,
+  type StaticTutorItem,
 } from '@/lib/cms/staticShowcaseData';
 import { cn } from '@/lib/utils';
 
@@ -189,13 +196,29 @@ function ShowcaseLightbox({
 }
 
 export function LandingBrochuresSection({ whatsappLink }: { whatsappLink: string | null }) {
+  const { content } = useCms();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const bannerBrochure = STATIC_BROCHURES.find((item) => item.id === 'banner-terbaru');
-  const portraitBrochure = STATIC_BROCHURES.find((item) => item.id === 'brosur-3');
-  const landscapeBrochures = STATIC_BROCHURES.filter((item) => item.id === 'brosur-1' || item.id === 'brosur-2');
+  const brochures: StaticBrochureItem[] =
+    content.brochures && content.brochures.length > 0
+      ? content.brochures
+          .filter((item) => Boolean(safeImageUrl(item.imageUrl)))
+          .map((item, idx) => ({
+            id: item.id || `brosur-${idx + 1}`,
+            title: item.title || `Brosur #${idx + 1}`,
+            subtitle: item.subtitle ?? '',
+            image: safeImageUrl(item.imageUrl) ?? '',
+            filename: item.filename || `brosur-${idx + 1}.webp`,
+          }))
+      : STATIC_BROCHURES;
 
-  const slides: LightboxSlide[] = STATIC_BROCHURES.map((brochure) => ({
+  const activeBrochures = brochures.length > 0 ? brochures : STATIC_BROCHURES;
+  const bannerBrochure = activeBrochures.find((item) => item.id === 'banner-terbaru');
+  const portraitBrochure = activeBrochures.find((item) => item.id === 'brosur-3');
+  const landscapeBrochures = activeBrochures.filter((item) => item.id === 'brosur-1' || item.id === 'brosur-2');
+  const usesCustomLayout = Boolean(bannerBrochure || portraitBrochure || landscapeBrochures.length > 0);
+
+  const slides: LightboxSlide[] = activeBrochures.map((brochure) => ({
     src: brochure.image,
     title: brochure.title,
     subtitle: brochure.subtitle,
@@ -203,7 +226,7 @@ export function LandingBrochuresSection({ whatsappLink }: { whatsappLink: string
   }));
 
   const openBrochureAt = (id: string) => {
-    const idx = STATIC_BROCHURES.findIndex((item) => item.id === id);
+    const idx = activeBrochures.findIndex((item) => item.id === id);
     setLightboxIndex(idx >= 0 ? idx : 0);
   };
 
@@ -277,17 +300,23 @@ export function LandingBrochuresSection({ whatsappLink }: { whatsappLink: string
       </div>
 
       <div className="overflow-hidden border-t">
-        <div className="-mr-px -mb-px grid grid-cols-1 lg:grid-cols-12">
-          {bannerBrochure && renderBrochureCard(bannerBrochure, 'lg:col-span-12')}
+        {usesCustomLayout ? (
+          <div className="-mr-px -mb-px grid grid-cols-1 lg:grid-cols-12">
+            {bannerBrochure && renderBrochureCard(bannerBrochure, 'lg:col-span-12')}
 
-          {portraitBrochure && renderBrochureCard(portraitBrochure, 'lg:col-span-5', 'flex-1')}
+            {portraitBrochure && renderBrochureCard(portraitBrochure, 'lg:col-span-5', 'flex-1')}
 
-          {landscapeBrochures.length > 0 && (
-            <div className="grid grid-cols-1 lg:col-span-7">
-              {landscapeBrochures.map((brochure) => renderBrochureCard(brochure))}
-            </div>
-          )}
-        </div>
+            {landscapeBrochures.length > 0 && (
+              <div className="grid grid-cols-1 lg:col-span-7">
+                {landscapeBrochures.map((brochure) => renderBrochureCard(brochure))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="-mr-px -mb-px grid grid-cols-1 md:grid-cols-2">
+            {activeBrochures.map((brochure) => renderBrochureCard(brochure))}
+          </div>
+        )}
       </div>
 
       <ShowcaseLightbox
@@ -303,6 +332,20 @@ export function LandingBrochuresSection({ whatsappLink }: { whatsappLink: string
 }
 
 export function LandingTutorsSection() {
+  const { content } = useCms();
+
+  const tutors: StaticTutorItem[] =
+    content.tutors && content.tutors.length > 0
+      ? content.tutors.map((tutor, idx) => ({
+          id: tutor.id || `tutor-${idx + 1}`,
+          name: tutor.name,
+          role: tutor.role || tutor.credentials?.[0] || 'Pengajar Mandarin',
+          mode: tutor.mode === 'offline' ? 'offline' : 'online',
+          photo: safeImageUrl(tutor.photoUrl) ?? STATIC_TUTORS[idx % STATIC_TUTORS.length]?.photo ?? '',
+          credentials: tutor.credentials ?? [],
+        }))
+      : STATIC_TUTORS;
+
   return (
     <ShowcaseBand id="tutor">
       <div className="px-6 py-16 md:px-10 md:py-20">
@@ -315,7 +358,7 @@ export function LandingTutorsSection() {
 
       <div className="overflow-hidden border-t">
         <div className="-mr-px -mb-px grid sm:grid-cols-2 lg:grid-cols-3">
-          {STATIC_TUTORS.map((tutor) => (
+          {tutors.map((tutor) => (
             <Card key={tutor.id} className="group gap-0 rounded-none border-0 border-r border-b py-0 shadow-none">
               <div className="bg-muted/30 relative aspect-[4/5] w-full overflow-hidden border-b">
                 <img
@@ -357,9 +400,24 @@ export function LandingTutorsSection() {
 }
 
 export function LandingActivitiesSection() {
+  const { content } = useCms();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const slides: LightboxSlide[] = STATIC_ACTIVITIES.map((activity) => ({
+  const activities: StaticActivityItem[] =
+    content.activities && content.activities.length > 0
+      ? content.activities
+          .filter((item) => Boolean(safeImageUrl(item.imageUrl)))
+          .map((item, idx) => ({
+            id: item.id || `kegiatan-${idx + 1}`,
+            title: item.title,
+            caption: item.caption ?? '',
+            image: safeImageUrl(item.imageUrl) ?? '',
+          }))
+      : STATIC_ACTIVITIES;
+
+  const activeActivities = activities.length > 0 ? activities : STATIC_ACTIVITIES;
+
+  const slides: LightboxSlide[] = activeActivities.map((activity) => ({
     src: activity.image,
     title: activity.title,
     subtitle: activity.caption,
@@ -377,21 +435,23 @@ export function LandingActivitiesSection() {
 
       <div className="overflow-hidden border-t">
         <div className="-mr-px -mb-px grid grid-cols-2 lg:grid-cols-4">
-          {STATIC_ACTIVITIES.map((activity, index) => (
+          {activeActivities.map((activity, index) => (
             <button
               key={activity.id}
               type="button"
               onClick={() => setLightboxIndex(index)}
-              className="group bg-muted/20 relative aspect-square overflow-hidden border-r border-b text-left"
+              className="group bg-muted/20 relative flex flex-col justify-between overflow-hidden border-r border-b text-left"
             >
-              <img
-                src={activity.image}
-                alt={activity.title}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-              <div className="from-background/95 via-background/40 absolute inset-x-0 bottom-0 bg-gradient-to-t to-transparent p-4 pt-10">
+              <div className="flex aspect-square w-full items-center justify-center overflow-hidden p-2">
+                <img
+                  src={activity.image}
+                  alt={activity.title}
+                  loading="lazy"
+                  decoding="async"
+                  className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+              <div className="bg-background/95 border-t px-4 py-3">
                 <p className="text-foreground text-sm font-medium">{activity.title}</p>
                 <p className="text-muted-foreground line-clamp-1 text-xs">{activity.caption}</p>
               </div>
@@ -412,10 +472,26 @@ export function LandingActivitiesSection() {
 }
 
 export function LandingAlumniStoriesSection() {
+  const { content } = useCms();
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  const selectedStory = STATIC_ALUMNI_STORIES.find((story) => story.id === selectedStoryId) ?? null;
+  const alumniStories: StaticAlumniStory[] =
+    content.alumniStories && content.alumniStories.length > 0
+      ? content.alumniStories
+          .filter((item) => Boolean(safeImageUrl(item.coverImageUrl)))
+          .map((item, idx) => ({
+            id: item.id || `alumni-${idx + 1}`,
+            name: item.name,
+            achievement: item.achievement,
+            quote: item.quote,
+            coverImage: safeImageUrl(item.coverImageUrl) ?? '',
+            slides: (item.slides ?? []).map((slide) => safeImageUrl(slide)).filter((slide): slide is string => Boolean(slide)),
+          }))
+      : STATIC_ALUMNI_STORIES;
+
+  const activeStories = alumniStories.length > 0 ? alumniStories : STATIC_ALUMNI_STORIES;
+  const selectedStory = activeStories.find((story) => story.id === selectedStoryId) ?? null;
 
   const timelineData = selectedStory
     ? selectedStory.slides.map((slideSrc, slideIndex) => ({
@@ -447,7 +523,7 @@ export function LandingAlumniStoriesSection() {
 
       <div className="overflow-hidden border-t">
         <div className="-mr-px -mb-px grid md:grid-cols-2">
-          {STATIC_ALUMNI_STORIES.map((story) => (
+          {activeStories.map((story) => (
             <Card key={story.id} className="group gap-0 rounded-none border-0 border-r border-b py-0 shadow-none">
               <button
                 type="button"
@@ -555,15 +631,29 @@ export function LandingAlumniStoriesSection() {
 }
 
 export function LandingTestimonialsMarqueeSection() {
+  const { content } = useCms();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const slides: LightboxSlide[] = STATIC_TESTIMONIALS.map((item) => ({
+  const testimonials: StaticTestimonialItem[] =
+    content.testimonials && content.testimonials.length > 0
+      ? content.testimonials.map((item, idx) => ({
+          id: item.id || `testimoni-${idx + 1}`,
+          name: item.name,
+          program: item.roleOrProgram || 'Siswa Haoxing',
+          quote: item.quote,
+          image: safeImageUrl(item.imageUrl) ?? STATIC_TESTIMONIALS[idx % STATIC_TESTIMONIALS.length]?.image ?? '',
+        }))
+      : STATIC_TESTIMONIALS;
+
+  const activeTestimonials = testimonials.length > 0 ? testimonials : STATIC_TESTIMONIALS;
+
+  const slides: LightboxSlide[] = activeTestimonials.map((item) => ({
     src: item.image,
     title: `Testimoni — ${item.name}`,
     subtitle: item.program,
   }));
 
-  const marqueeItems = [...STATIC_TESTIMONIALS, ...STATIC_TESTIMONIALS];
+  const marqueeItems = [...activeTestimonials, ...activeTestimonials];
 
   return (
     <ShowcaseBand id="testimoni">
@@ -578,7 +668,7 @@ export function LandingTestimonialsMarqueeSection() {
       <div className="marquee-group relative overflow-hidden border-t py-6">
         <div className="animate-marquee gap-4 px-4">
           {marqueeItems.map((testimonial, index) => {
-            const originalIndex = index % STATIC_TESTIMONIALS.length;
+            const originalIndex = index % activeTestimonials.length;
             return (
               <Card
                 key={`${testimonial.id}-${index}`}

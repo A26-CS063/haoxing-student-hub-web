@@ -25,7 +25,6 @@ export type TeacherFormValues = z.infer<typeof teacherFormSchema>;
 
 export const periodFormSchema = z
   .object({
-    periodId: z.string().trim().optional(),
     month: z
       .string()
       .trim()

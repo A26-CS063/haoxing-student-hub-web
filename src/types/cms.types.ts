@@ -51,9 +51,34 @@ export interface CmsOpportunityBanner {
 export interface CmsTutorItem {
   id?: string;
   name: string;
+  role?: string;
   mode: CmsTutorMode;
   photoUrl?: string;
   credentials: string[];
+}
+
+export interface CmsBrochureItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  imageUrl: string;
+  filename?: string;
+}
+
+export interface CmsActivityItem {
+  id: string;
+  title: string;
+  caption?: string;
+  imageUrl: string;
+}
+
+export interface CmsAlumniStoryItem {
+  id: string;
+  name: string;
+  achievement: string;
+  quote: string;
+  coverImageUrl: string;
+  slides: string[];
 }
 
 export interface CmsTestimonialItem {
@@ -61,21 +86,33 @@ export interface CmsTestimonialItem {
   name: string;
   roleOrProgram?: string;
   quote: string;
+  imageUrl?: string;
+}
+
+export interface CmsFaqItem {
+  id: string;
+  question: string;
+  answer: string;
 }
 
 export interface CmsContactContent {
   address?: string;
   whatsapp: string;
   instagram?: string;
+  tiktok?: string;
 }
 
 export interface SiteContent {
   hero: CmsHeroContent;
   benefits?: CmsBenefitItem[];
   programs: CmsProgramItem[];
+  brochures?: CmsBrochureItem[];
   opportunity?: CmsOpportunityBanner;
   tutors: CmsTutorItem[];
+  activities?: CmsActivityItem[];
+  alumniStories?: CmsAlumniStoryItem[];
   testimonials?: CmsTestimonialItem[];
+  faqs?: CmsFaqItem[];
   contact: CmsContactContent;
 }
 

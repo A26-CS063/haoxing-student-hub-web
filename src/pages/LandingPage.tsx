@@ -40,6 +40,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { useCms } from '@/context/CmsContext';
 import { safeImageUrl, toInstagramLink, toTiktokLink, toWaLink } from '@/lib/cms/links';
+import { readProgramOrder, sortProgramsBySavedOrder } from '@/lib/cms/programOrder';
 import { cn } from '@/lib/utils';
 import { publicService } from '@/services/public/publicService';
 import type { BenefitIconKey, CmsBenefitItem, CmsHeroStat } from '@/types/cms.types';
@@ -331,7 +332,10 @@ export default function LandingPage() {
     queryFn: () => publicService.getPrograms({ isActive: 'true' }),
   });
 
-  const publicPrograms = useMemo(() => publicProgramsQuery.data ?? [], [publicProgramsQuery.data]);
+  const publicPrograms = useMemo(
+    () => sortProgramsBySavedOrder(publicProgramsQuery.data ?? [], readProgramOrder()),
+    [publicProgramsQuery.data],
+  );
 
   const programTypes = useMemo(() => {
     const types = new Set<string>();
@@ -395,7 +399,7 @@ export default function LandingPage() {
   const contactWhatsapp =
     contact.whatsapp && !contact.whatsapp.includes('800000000') ? contact.whatsapp : '+62 857-8822-4741';
   const contactInstagram = '@haoxingmandarin.center';
-  const contactTiktok = '@haoxingmandarin.center';
+  const contactTiktok = content.contact?.tiktok?.trim() || '@haoxingmandarin.center';
   const waLink = toWaLink(contactWhatsapp);
   const igLink = toInstagramLink(contactInstagram);
   const tiktokLink = toTiktokLink(contactTiktok);
@@ -859,7 +863,7 @@ export default function LandingPage() {
                 description="Seputar pendaftaran, sistem kelas, dan program belajar."
               />
               <Accordion type="single" collapsible defaultValue="faq-0" className="w-full">
-                {LANDING_FAQ_ITEMS.map((item, idx) => (
+                {(content.faqs && content.faqs.length > 0 ? content.faqs : LANDING_FAQ_ITEMS).map((item, idx) => (
                   <AccordionItem key={item.question} value={`faq-${idx}`}>
                     <AccordionTrigger className="py-5 text-left text-base font-medium hover:no-underline">
                       {item.question}

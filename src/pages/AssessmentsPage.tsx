@@ -8,6 +8,14 @@ import { Pagination } from '@/components/portal/Pagination';
 import { PortalPageHeader } from '@/components/portal/PortalPageHeader';
 import { StatusBadge } from '@/components/portal/StatusBadge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { useAssessmentMutations, useAssessmentsListQuery } from '@/hooks/queries/useAssessmentsQueries';
@@ -21,6 +29,7 @@ export const AssessmentsPage: React.FC = () => {
   const [activeSection, setActiveSection] = useState<ActiveSection>('list');
   const [aiPreview, setAiPreview] = useState<AiPredictionResult | null>(null);
   const [deletingAssessment, setDeletingAssessment] = useState<AssessmentResponse | null>(null);
+  const [validationTarget, setValidationTarget] = useState<AssessmentResponse | null>(null);
 
   const [search, setSearch] = useState('');
   const [assessmentType, setAssessmentType] = useState<AssessmentTypeValue | ''>('');
@@ -54,13 +63,19 @@ export const AssessmentsPage: React.FC = () => {
     totalPages: 1,
   };
 
-  const handleToggleValidation = async (item: AssessmentResponse) => {
+  const handleToggleValidation = (item: AssessmentResponse) => {
+    setValidationTarget(item);
+  };
+
+  const handleConfirmValidationToggle = async () => {
+    if (!validationTarget) return;
     await updateAssessment.mutateAsync({
-      id: item.assessmentId,
+      id: validationTarget.assessmentId,
       payload: {
-        isValidated: !item.isValidated,
+        isValidated: !validationTarget.isValidated,
       },
     });
+    setValidationTarget(null);
   };
 
   const handleConfirmDelete = async () => {
@@ -163,7 +178,7 @@ export const AssessmentsPage: React.FC = () => {
                     size="sm"
                     className="h-8 rounded-lg px-2.5 text-xs"
                     disabled={updateAssessment.isPending}
-                    onClick={() => void handleToggleValidation(row)}
+                    onClick={() => handleToggleValidation(row)}
                   >
                     {row.isValidated ? 'Batalkan' : 'Validasi'}
                   </Button>
@@ -354,6 +369,61 @@ export const AssessmentsPage: React.FC = () => {
         isDeleting={deleteAssessment.isPending}
         onConfirm={handleConfirmDelete}
       />
+
+      <Dialog
+        open={Boolean(validationTarget)}
+        onOpenChange={(open) => !updateAssessment.isPending && !open && setValidationTarget(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {validationTarget?.isValidated ? 'Batalkan Validasi Penilaian?' : 'Validasi Penilaian?'}
+            </DialogTitle>
+            <DialogDescription>
+              {validationTarget?.isValidated ? (
+                <>
+                  Status validasi Laoshi untuk{' '}
+                  <strong>{validationTarget?.studentName ?? validationTarget?.studentId ?? 'siswa ini'}</strong> akan
+                  dikembalikan menjadi belum tervalidasi.
+                </>
+              ) : (
+                <>
+                  Penilaian untuk{' '}
+                  <strong>{validationTarget?.studentName ?? validationTarget?.studentId ?? 'siswa ini'}</strong> akan
+                  ditandai sebagai tervalidasi oleh Laoshi.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-2 gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={updateAssessment.isPending}
+              onClick={() => setValidationTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant={validationTarget?.isValidated ? 'destructive' : 'default'}
+              className={
+                validationTarget?.isValidated
+                  ? undefined
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500'
+              }
+              disabled={updateAssessment.isPending}
+              onClick={() => void handleConfirmValidationToggle()}
+            >
+              {updateAssessment.isPending
+                ? 'Menyimpan...'
+                : validationTarget?.isValidated
+                  ? 'Ya, Batalkan Validasi'
+                  : 'Ya, Validasi'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
